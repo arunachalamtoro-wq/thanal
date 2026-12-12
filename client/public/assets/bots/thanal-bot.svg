@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" fill="none">
+  <defs>
+    <radialGradient id="thanalGlow" cx="50%" cy="48%" r="50%">
+      <stop offset="0%" stop-color="#D1FAE5"/>
+      <stop offset="100%" stop-color="#D1FAE5" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="thanalBody" x1="35" y1="35" x2="145" y2="155" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#059669"/>
+    </linearGradient>
+  </defs>
+  <circle cx="90" cy="92" r="78" fill="url(#thanalGlow)"/>
+  <ellipse cx="90" cy="156" rx="44" ry="9" fill="#0F172A" fill-opacity="0.08"/>
+  <!-- Sprout shade leaves -->
+  <path d="M90 48C90 32 74 22 60 28C64 42 76 50 90 48Z" fill="#10B981"/>
+  <path d="M90 48C90 32 106 22 120 28C116 42 104 50 90 48Z" fill="#6EE7B7"/>
+  <!-- Tall gentle sanctuary body -->
+  <rect x="46" y="46" width="88" height="96" rx="42" fill="url(#thanalBody)"/>
+  <rect x="56" y="56" width="24" height="12" rx="6" fill="#FFFFFF" fill-opacity="0.28"/>
+  <!-- Warm eyes & smile -->
+  <circle cx="74" cy="88" r="5.5" fill="#064E3B"/>
+  <circle cx="106" cy="88" r="5.5" fill="#064E3B"/>
+  <circle cx="76" cy="86" r="1.8" fill="#FFFFFF"/>
+  <circle cx="108" cy="86" r="1.8" fill="#FFFFFF"/>
+  <path d="M82 99C86 105 94 105 98 99" stroke="#064E3B" stroke-width="3.5" stroke-linecap="round"/>
+  <!-- Tiny care envelope / A4 card badge -->
+  <rect x="70" y="112" width="40" height="22" rx="6" fill="#FFFFFF"/>
+  <path d="M74 116L90 125L106 116" stroke="#10B981" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

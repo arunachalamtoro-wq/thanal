@@ -1,6 +1,10 @@
+import { AuthControl } from "@/components/AuthModeModal";
 import { CalmModeOverlay } from "@/components/CalmModeOverlay";
 import { StepIcon } from "@/components/StepIcon";
+import { ThanalBots } from "@/components/ThanalBots";
+import { ThanalFooter } from "@/components/ThanalFooter";
 import { gsap, prefersReducedMotion, useGSAP } from "@/lib/gsapSetup";
+import { playTapChime } from "@/lib/sensoryFeedback";
 import { loadPreferredLang, savePreferredLang, speakText } from "@/lib/speech";
 import { Language, PRESET_ROUTINES } from "@shared/sahachariData";
 import {
@@ -188,6 +192,39 @@ export default function Home() {
           once: true,
         },
       });
+
+      // 7. Smooth GSAP text parallax on editorial headings
+      gsap.utils.toArray<HTMLElement>(".text-parallax").forEach(el => {
+        gsap.fromTo(
+          el,
+          { y: 16 },
+          {
+            y: -12,
+            ease: "none",
+            scrollTrigger: {
+              trigger: el,
+              start: "top bottom",
+              end: "bottom top",
+              scrub: true,
+            },
+          }
+        );
+      });
+
+      // 8. Staggered reveal for the 4 standalone SVG companion bots
+      gsap.from(".bot-card", {
+        y: 24,
+        opacity: 0,
+        duration: 0.68,
+        stagger: 0.1,
+        ease: "sahachariCalm",
+        clearProps: "transform,opacity",
+        scrollTrigger: {
+          trigger: "#crew",
+          start: "top 82%",
+          once: true,
+        },
+      });
     },
     { scope: rootRef, dependencies: [lang], revertOnUpdate: true }
   );
@@ -206,8 +243,8 @@ export default function Home() {
       />
 
       {/* Frosted Glassmorphic Minimalist Header */}
-      <header className="sticky top-0 z-40 bg-white/75 backdrop-blur-2xl border-b border-slate-200/60">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
+      <header className="sticky top-3 z-40 px-3 sm:px-6">
+        <div className="max-w-6xl mx-auto thanal-glass-strong rounded-full px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
           <Link href="/" className="flex items-center gap-2 shrink-0">
             <img
               src={THANAL_LOGO}
@@ -235,9 +272,13 @@ export default function Home() {
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            <AuthControl lang={lang} />
             <button
               type="button"
-              onClick={toggleLang}
+              onClick={() => {
+                playTapChime();
+                toggleLang();
+              }}
               className="h-9 px-3 rounded-full bg-white/80 backdrop-blur-md border border-slate-200/80 text-xs font-semibold text-slate-700 flex items-center gap-1.5 hover:bg-slate-100 transition-colors"
             >
               <Languages className="w-3.5 h-3.5 text-[#2563EB]" />
@@ -245,6 +286,7 @@ export default function Home() {
             </button>
             <Link
               href="/app"
+              onClick={() => playTapChime()}
               className="h-9 px-4 rounded-full bg-[#111111] text-white font-semibold text-xs sm:text-sm inline-flex items-center gap-1.5 hover:bg-[#262626] transition-all shadow-sm"
             >
               <span>{lang === "ml" ? "തുടങ്ങാം" : "Get Started"}</span>
@@ -406,31 +448,9 @@ export default function Home() {
           </p>
 
           {/* Responsive 3D Clay Companion Crew Stage + Glass Tags (Works on Mobile, Tablet & Desktop) */}
-          <div className="relative max-w-4xl mx-auto mt-8 sm:mt-10">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4 mb-4">
-              {CREW_BADGES.map(b => (
-                <div
-                  key={b.name}
-                  className="glass-float thanal-glass rounded-2xl px-3.5 py-2.5 text-left"
-                >
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#0F172A]">
-                    <span className={`w-2 h-2 rounded-full ${b.color}`} />
-                    <span>{b.name}</span>
-                  </div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">
-                    {lang === "ml" ? b.roleMl : b.roleEn}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="rounded-3xl overflow-hidden bg-white">
-              <img
-                src={CALM_CREW_IMAGE}
-                alt="Four tactile 3D clay Thanal companion characters on a clean white stage"
-                className="w-full h-auto max-h-[430px] object-contain mx-auto"
-              />
-            </div>
+          {/* Four Original Standalone SVG Companion Bots — Each With Its Own Dedicated Live Task */}
+          <div className="mt-10">
+            <ThanalBots lang={lang} onOpenCalmMode={() => setCalmOpen(true)} />
           </div>
 
           {/* 3-Column Numbered Hairline Strip */}
@@ -496,7 +516,7 @@ export default function Home() {
       >
         <div className="max-w-5xl mx-auto px-4 sm:px-6">
           <div className="text-center max-w-2xl mx-auto">
-            <h2 className="font-editorial text-4xl sm:text-5xl text-[#0F172A] leading-tight">
+            <h2 className="text-parallax font-editorial text-4xl sm:text-5xl text-[#0F172A] leading-tight">
               {lang === "ml"
                 ? "മനസ്സിന് സുരക്ഷിതത്വം തോന്നുന്ന ഒരു ഇടം"
                 : "Your mind deserves a place that feels safe"}
@@ -850,9 +870,7 @@ export default function Home() {
         </div>
       </section>
 
-      <footer className="border-t border-slate-100 py-7 text-center text-xs text-slate-400">
-        Thanal · തണൽ — Built solo for TechX CogniCraft 2026 (RSET Kakkanad &amp; Kochi Water Metro) · Aligned with UN CRPD Article 2 &amp; RPwD Act 2016 Section 2(ze)
-      </footer>
+      <ThanalFooter lang={lang} />
 
       <CalmModeOverlay open={calmOpen} lang={lang} onClose={() => setCalmOpen(false)} />
     </div>

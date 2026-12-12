@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" fill="none">
+  <defs>
+    <radialGradient id="neelaGlow" cx="50%" cy="48%" r="50%">
+      <stop offset="0%" stop-color="#DBEAFE"/>
+      <stop offset="100%" stop-color="#DBEAFE" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="neelaBody" x1="35" y1="35" x2="145" y2="155" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60A5FA"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+  <circle cx="90" cy="92" r="78" fill="url(#neelaGlow)"/>
+  <ellipse cx="90" cy="156" rx="46" ry="9" fill="#0F172A" fill-opacity="0.08"/>
+  <!-- Compass antenna -->
+  <line x1="90" y1="48" x2="90" y2="30" stroke="#2563EB" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="90" cy="24" r="8" fill="#38BDF8"/>
+  <!-- Sleek rounded navigator hull -->
+  <rect x="40" y="48" width="100" height="94" rx="38" fill="url(#neelaBody)"/>
+  <!-- Glass visor -->
+  <rect x="54" y="68" width="72" height="44" rx="22" fill="#EFF6FF"/>
+  <circle cx="76" cy="90" r="6" fill="#0F172A"/>
+  <circle cx="104" cy="90" r="6" fill="#0F172A"/>
+  <circle cx="78" cy="88" r="2" fill="#FFFFFF"/>
+  <circle cx="106" cy="88" r="2" fill="#FFFFFF"/>
+  <path d="M84 99C87 103 93 103 96 99" stroke="#2563EB" stroke-width="3" stroke-linecap="round"/>
+  <!-- Water wave stripe -->
+  <path d="M56 124C66 118 76 130 90 124C104 118 114 130 124 124" stroke="#BFDBFE" stroke-width="4" stroke-linecap="round"/>
+  <!-- Side fins -->
+  <rect x="28" y="88" width="14" height="28" rx="7" fill="#3B82F6"/>
+  <rect x="138" y="88" width="14" height="28" rx="7" fill="#3B82F6"/>
+</svg>

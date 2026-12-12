@@ -1,3 +1,8 @@
+import {
+  playRecordStart,
+  playRecordStop,
+  playRoutineReady,
+} from "@/lib/sensoryFeedback";
 import { trpc } from "@/lib/trpc";
 import { Language } from "@shared/sahachariData";
 import { Loader2, Mic, Square } from "lucide-react";
@@ -24,6 +29,7 @@ export function VoiceDictationButton({
   const transcribeMutation = trpc.voice.transcribeBase64.useMutation({
     onSuccess: data => {
       if (data.text) {
+        playRoutineReady();
         onTranscript(data.text.trim());
         toast.success(
           lang === "ml"
@@ -72,6 +78,7 @@ export function VoiceDictationButton({
       };
       mediaRecorderRef.current = recorder;
       recorder.start();
+      playRecordStart();
       setRecording(true);
       setMode("whisper");
       toast.info(
@@ -107,16 +114,16 @@ export function VoiceDictationButton({
       rec.interimResults = false;
       rec.maxAlternatives = 1;
       recognitionRef.current = rec;
+      playRecordStart();
       setRecording(true);
       setMode("browser");
 
       rec.onresult = (event: any) => {
         const transcript = event?.results?.[0]?.[0]?.transcript;
         if (transcript) {
+          playRoutineReady();
           onTranscript(transcript.trim());
-          toast.success(
-            lang === "ml" ? "ശബ്ദം രേഖപ്പെടുത്തി!" : "Voice captured!"
-          );
+          toast.success(lang === "ml" ? "ശബ്ദം രേഖപ്പെടുത്തി!" : "Voice captured!");
         }
         setRecording(false);
         setMode("idle");
@@ -124,7 +131,6 @@ export function VoiceDictationButton({
       rec.onerror = (event: any) => {
         setRecording(false);
         setMode("idle");
-        // Fall back to server Whisper if browser speech lacks ml-IN or fails
         if (event?.error === "language-not-supported" || event?.error === "network") {
           void startWhisperRecording();
         }
@@ -144,6 +150,7 @@ export function VoiceDictationButton({
 
   const handleToggle = async () => {
     if (recording) {
+      playRecordStop();
       if (mode === "browser" && recognitionRef.current) {
         recognitionRef.current.stop();
       } else if (mode === "whisper" && mediaRecorderRef.current) {
@@ -163,18 +170,18 @@ export function VoiceDictationButton({
       type="button"
       onClick={handleToggle}
       disabled={transcribeMutation.isPending}
-      className={`min-h-12 px-4 rounded-xl font-semibold text-sm flex items-center gap-2 border transition-all ${
+      className={`min-h-12 px-5 rounded-full font-semibold text-sm flex items-center gap-2 border transition-all active:scale-[0.97] ${
         recording
-          ? "bg-[#C75B39] text-white border-[#C75B39] ring-4 ring-[#C75B39]/25"
-          : "bg-[#E6F0EC] text-[#143D36] border-[#1B5E53]/25 hover:bg-[#D6E7E0]"
+          ? "bg-[#E05A3F] text-white border-[#E05A3F] ring-4 ring-[#E05A3F]/25"
+          : "thanal-glass text-[#0F172A] hover:bg-white hover:border-[#2563EB]/40"
       }`}
     >
       {transcribeMutation.isPending ? (
-        <Loader2 className="w-4 h-4 animate-spin" />
+        <Loader2 className="w-4 h-4 animate-spin text-[#2563EB]" />
       ) : recording ? (
         <Square className="w-4 h-4 fill-current" />
       ) : (
-        <Mic className="w-4 h-4" />
+        <Mic className="w-4 h-4 text-[#2563EB]" />
       )}
       <span>
         {transcribeMutation.isPending

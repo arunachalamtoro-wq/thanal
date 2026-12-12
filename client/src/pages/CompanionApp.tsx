@@ -1,8 +1,17 @@
+import { AuthControl } from "@/components/AuthModeModal";
 import { CalmModeOverlay } from "@/components/CalmModeOverlay";
 import { KeralaSupportMap } from "@/components/KeralaSupportMap";
 import { StepIcon } from "@/components/StepIcon";
+import { ThanalFooter } from "@/components/ThanalFooter";
 import { VoiceDictationButton } from "@/components/VoiceDictationButton";
 import { gsap, prefersReducedMotion, useGSAP } from "@/lib/gsapSetup";
+import {
+  isSoundEnabled,
+  playCalmBell,
+  playRoutineReady,
+  playTapChime,
+  setSoundEnabled,
+} from "@/lib/sensoryFeedback";
 import {
   loadLocalLogs,
   loadLocalPassport,
@@ -56,9 +65,16 @@ type AppTab = "guide" | "builder" | "care" | "map";
 
 export default function CompanionApp() {
   const [lang, setLang] = useState<Language>(() => loadPreferredLang());
-  const [tab, setTab] = useState<AppTab>("guide");
+  const [tab, setTab] = useState<AppTab>(() => {
+    if (typeof window !== "undefined") {
+      const q = new URLSearchParams(window.location.search).get("tab");
+      if (q === "builder" || q === "care" || q === "map" || q === "guide") return q;
+    }
+    return "guide";
+  });
   const [calmOpen, setCalmOpen] = useState(false);
   const [sensoryOpen, setSensoryOpen] = useState(false);
+  const [soundOn, setSoundOn] = useState(() => isSoundEnabled());
   const [reducedMotion, setReducedMotion] = useState(
     () => typeof window !== "undefined" && localStorage.getItem("sahachari_reduced_motion") === "true"
   );
@@ -204,6 +220,7 @@ export default function CompanionApp() {
 
   const generateMutation = trpc.routines.generateAI.useMutation({
     onSuccess: data => {
+      playRoutineReady();
       const updated = [data.routine, ...routines.filter(r => r.slug !== data.routine.slug)];
       setRoutines(updated);
       saveLocalRoutines(updated);
@@ -331,6 +348,7 @@ export default function CompanionApp() {
   const handleNextStep = () => {
     if (!activeRoutine) return;
     if (stepIdx + 1 < activeRoutine.steps.length) {
+      playTapChime();
       const nextIdx = stepIdx + 1;
       setStepIdx(nextIdx);
       const nextStep = activeRoutine.steps[nextIdx];
@@ -338,6 +356,7 @@ export default function CompanionApp() {
         speakText(lang === "ml" ? nextStep.titleMl : nextStep.titleEn, lang);
       }
     } else {
+      playRoutineReady();
       setCompleted(true);
       if (autoSpeak) {
         speakText(
@@ -364,7 +383,7 @@ export default function CompanionApp() {
       }}
     >
       {/* Frosted Glass Companion Top Bar */}
-      <header className="sticky top-0 z-30 bg-white/75 backdrop-blur-2xl border-b border-slate-200/70">
+      <header className="sticky top-0 z-30 bg-white/70 backdrop-blur-2xl border-b border-white/80 shadow-xs">
         <div className="max-w-5xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
           <Link href="/" className="flex items-center gap-2.5">
             <img
@@ -393,6 +412,7 @@ export default function CompanionApp() {
           </Link>
 
           <div className="flex items-center gap-2">
+            <AuthControl lang={lang} />
             <button
               type="button"
               onClick={() => setSensoryOpen(s => !s)}
@@ -420,7 +440,10 @@ export default function CompanionApp() {
 
             <button
               type="button"
-              onClick={() => setCalmOpen(true)}
+              onClick={() => {
+                playCalmBell();
+                setCalmOpen(true);
+              }}
               className="min-h-10 px-4 rounded-full bg-[#E05A3F] text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 hover:bg-[#C94B32] shadow-sm"
             >
               <ShieldAlert className="w-4 h-4" />
@@ -457,6 +480,16 @@ export default function CompanionApp() {
                     label: lang === "ml" ? "സ്വയം വായിക്കുക" : "Auto-Speak Steps",
                     active: autoSpeak,
                     toggle: () => setAutoSpeak(v => !v),
+                  },
+                  {
+                    label: lang === "ml" ? "ശബ്ദവും വൈബ്രേഷനും" : "Sound & Haptics",
+                    active: soundOn,
+                    toggle: () => {
+                      const next = !soundOn;
+                      setSoundOn(next);
+                      setSoundEnabled(next);
+                      if (next) playTapChime();
+                    },
                   },
                 ].map(ctrl => (
                   <button
@@ -1170,6 +1203,7 @@ export default function CompanionApp() {
         )}
       </main>
 
+      <ThanalFooter lang={lang} />
       <CalmModeOverlay open={calmOpen} lang={lang} onClose={() => setCalmOpen(false)} />
     </div>
   );
