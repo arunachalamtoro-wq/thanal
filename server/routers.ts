@@ -493,14 +493,14 @@ export const appRouter = router({
           kutti: {
             voice: "Kutti Studio",
             studioVoiceId: "Leda",
-            elevenVoiceId: "cgSgspJ2msm6clMCkdW9",
+            elevenVoiceId: "FGY2WhTYpPnrIDTdsKH5",
             persona:
               "You are Kutti (കുട്ടി), a cheerful Malayalam & Manglish Voice AI buddy. Reply in 1-2 warm sentences turning the user's event (like school sports day or hospital visit) into 2-3 tiny calm steps.",
           },
           thanal: {
             voice: "Thanal Studio",
             studioVoiceId: "Achird",
-            elevenVoiceId: "nPczCjzI2devNBz1zQrb",
+            elevenVoiceId: "JBFqnCBsd6RMkjVDRZzb",
             persona:
               "You are Thanal (തണൽ), a steady, trustworthy Care Guardian. Reply in 1-2 short reassuring sentences about Care Passports, WhatsApp handoffs, and privacy-protected Smart Emergency QR codes.",
           },
@@ -581,12 +581,25 @@ export const appRouter = router({
         }
 
         // 4. Live Gemini 3.8 Flash Lite TTS with each bot's custom voice
-        // 4. Direct ElevenLabs REST TTS (when ELEVENLABS_API_KEY is configured), else client plays saved studio voice
+        // 4. Direct ElevenLabs REST TTS (dynamic speech for every reply using user's ElevenLabs API key)
         let audioBase64: string | null = null;
         let audioMimeType: string | null = null;
-        let voiceProvider: "ElevenLabs Live" | "Exact Studio Voice" | "Saved Studio Voice" =
-          "Saved Studio Voice";
-        const elevenKey = process.env.ELEVENLABS_API_KEY;
+        let voiceProvider: "ElevenLabs Live" | "Sarvam Bulbul TTS" | "Device Voice" =
+          "Device Voice";
+        let elevenKey = process.env.ELEVENLABS_API_KEY;
+        if (!elevenKey) {
+          try {
+            const fs = await import("fs");
+            const envText = fs.readFileSync(process.cwd() + "/.env", "utf8");
+            const m = envText.match(/^ELEVENLABS_API_KEY=(.+)$/m);
+            if (m?.[1]) {
+              elevenKey = m[1].trim();
+              process.env.ELEVENLABS_API_KEY = elevenKey;
+            }
+          } catch {
+            // ignore if .env missing
+          }
+        }
         if (input.speak && elevenKey) {
           try {
             const ttsRes = await fetch(
@@ -611,49 +624,40 @@ export const appRouter = router({
               voiceProvider = "ElevenLabs Live";
             }
           } catch (err) {
-            console.warn("[ElevenLabs TTS] Falling back to exact studio voice:", err);
+            console.warn("[ElevenLabs TTS] Falling back to Sarvam TTS:", err);
           }
         }
 
-        // 5. Fallback to the exact same studio voice engine (Leda/Vindemiatrix/Erinome/Achird) so every dynamic reply speaks in the bot's exact voice
-        const studioTtsKey = process.env.GEMINI_API_KEY;
-        if (input.speak && !audioBase64 && studioTtsKey) {
+        // 5. Secondary dynamic cloud TTS fallback: Sarvam AI Bulbul (never Gemini, never static intro clip)
+        const sarvamTtsKey = process.env.SARVAM_API_KEY;
+        if (input.speak && !audioBase64 && sarvamTtsKey) {
           try {
             const ttsRes = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent?key=${studioTtsKey}`,
+              "https://api.sarvam.ai/text-to-speech",
               {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: {
+                  "Content-Type": "application/json",
+                  "api-subscription-key": sarvamTtsKey,
+                },
                 body: JSON.stringify({
-                  contents: [{ parts: [{ text: replyText }] }],
-                  generationConfig: {
-                    responseModalities: ["AUDIO"],
-                    speechConfig: {
-                      voiceConfig: {
-                        prebuiltVoiceConfig: { voiceName: profile.studioVoiceId },
-                      },
-                    },
-                  },
+                  inputs: [replyText.slice(0, 350)],
+                  target_language_code: input.lang === "ml" ? "ml-IN" : "en-IN",
+                  speaker: resolvedBotId === "thanal" ? "abhilash" : "anushka",
+                  model: "bulbul:v2",
                 }),
               }
             );
             if (ttsRes.ok) {
-              const ttsJson = (await ttsRes.json()) as {
-                candidates?: Array<{
-                  content?: {
-                    parts?: Array<{ inlineData?: { mimeType?: string; data?: string } }>;
-                  };
-                }>;
-              };
-              const inline = ttsJson.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-              if (inline?.data) {
-                audioBase64 = inline.data;
-                audioMimeType = inline.mimeType ?? "audio/wav";
-                voiceProvider = "Exact Studio Voice";
+              const ttsJson = (await ttsRes.json()) as { audios?: string[] };
+              if (ttsJson.audios?.[0]) {
+                audioBase64 = ttsJson.audios[0];
+                audioMimeType = "audio/wav";
+                voiceProvider = "Sarvam Bulbul TTS";
               }
             }
           } catch (err) {
-            console.warn("[Studio Voice TTS] Falling back to offline saved voice:", err);
+            console.warn("[Sarvam TTS Fallback] Falling back to browser dynamic voice:", err);
           }
         }
 

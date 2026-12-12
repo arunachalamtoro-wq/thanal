@@ -100,6 +100,8 @@ interface ChatMessage {
   text: string;
   provider?: string;
   voiceProvider?: string;
+  audioBase64?: string | null;
+  audioMimeType?: string | null;
 }
 
 interface ThanalBotsProps {
@@ -113,9 +115,10 @@ export function ThanalBots({ lang, compact = false }: ThanalBotsProps) {
   const [activeBotId, setActiveBotId] = useState<BotId>("kutti");
   const [inputText, setInputText] = useState("");
   const [listening, setListening] = useState(false);
+  const [sttStatus, setSttStatus] = useState<string | null>(null);
   const [speakingBotId, setSpeakingBotId] = useState<BotId | null>(null);
   const [lastProvider, setLastProvider] = useState("OpenRouter Free");
-  const [lastVoice, setLastVoice] = useState("ElevenLabs / Exact Studio Voice");
+  const [lastVoice, setLastVoice] = useState("ElevenLabs Live");
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: "welcome",
@@ -145,25 +148,52 @@ export function ThanalBots({ lang, compact = false }: ThanalBotsProps) {
   }, [messages.length]);
 
   const playBotAudio = (botId: BotId, audioBase64?: string | null, mimeType?: string | null) => {
+    playDynamicReply(botId, "", audioBase64, mimeType, true);
+  };
+
+  const playDynamicReply = (
+    botId: BotId,
+    replyText: string,
+    audioBase64?: string | null,
+    mimeType?: string | null,
+    allowIntroClip = false
+  ) => {
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current = null;
     }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
     const spec = BOTS.find(b => b.id === botId) ?? BOTS[2];
-    const src =
-      audioBase64 && mimeType
-        ? `data:${mimeType};base64,${audioBase64}`
-        : spec.voiceClip;
-    const audio = new Audio(src);
-    audioRef.current = audio;
-    setSpeakingBotId(botId);
-    audio.onended = () => setSpeakingBotId(null);
-    audio.onerror = () => {
-      setSpeakingBotId(null);
-      const fallback = new Audio(spec.voiceClip);
-      fallback.play().catch(() => {});
-    };
-    audio.play().catch(() => setSpeakingBotId(null));
+    if (audioBase64 && mimeType) {
+      const audio = new Audio(`data:${mimeType};base64,${audioBase64}`);
+      audioRef.current = audio;
+      setSpeakingBotId(botId);
+      audio.onended = () => setSpeakingBotId(null);
+      audio.onerror = () => {
+        setSpeakingBotId(null);
+        if (replyText) speakText(replyText, lang);
+      };
+      audio.play().catch(() => {
+        setSpeakingBotId(null);
+        if (replyText) speakText(replyText, lang);
+      });
+      return;
+    }
+    if (replyText) {
+      setSpeakingBotId(botId);
+      speakText(replyText, lang);
+      window.setTimeout(() => setSpeakingBotId(null), Math.min(8000, Math.max(2200, replyText.length * 55)));
+      return;
+    }
+    if (allowIntroClip) {
+      const audio = new Audio(spec.voiceClip);
+      audioRef.current = audio;
+      setSpeakingBotId(botId);
+      audio.onended = () => setSpeakingBotId(null);
+      audio.play().catch(() => setSpeakingBotId(null));
+    }
   };
 
   const handleSend = async (overrideText?: string) => {
@@ -195,10 +225,12 @@ export function ThanalBots({ lang, compact = false }: ThanalBotsProps) {
           text: res.replyText,
           provider: res.provider,
           voiceProvider: res.voiceProvider,
+          audioBase64: res.audioBase64,
+          audioMimeType: res.audioMimeType,
         },
       ]);
 
-      playBotAudio(chosenBot, res.audioBase64, res.audioMimeType);
+      playDynamicReply(chosenBot, res.replyText, res.audioBase64, res.audioMimeType, false);
     } catch {
       const fallbackSpec = BOTS.find(b => b.id === activeBotId) ?? BOTS[2];
       const offlineText =
@@ -213,11 +245,10 @@ export function ThanalBots({ lang, compact = false }: ThanalBotsProps) {
           botId: fallbackSpec.id,
           text: offlineText,
           provider: "Offline Fallback",
-          voiceProvider: "Saved Studio Voice",
+          voiceProvider: "Device Voice",
         },
       ]);
-      playBotAudio(fallbackSpec.id);
-      speakText(offlineText, lang);
+      playDynamicReply(fallbackSpec.id, offlineText, null, null, false);
     }
   };
 
@@ -240,10 +271,14 @@ export function ThanalBots({ lang, compact = false }: ThanalBotsProps) {
       rec.onstop = async () => {
         stream.getTracks().forEach(t => t.stop());
         const blob = new Blob(chunksRef.current, { type: mimeType });
+        setSttStatus(lang === "ml" ? "Sarvam AI ശബ്ദം മനസ്സിലാക്കുന്നു..." : "Transcribing via Sarvam AI...");
         const reader = new FileReader();
         reader.onloadend = async () => {
           const base64 = String(reader.result || "").split(",")[1];
-          if (!base64) return;
+          if (!base64) {
+            setSttStatus(null);
+            return;
+          }
           try {
             const res = await transcribeMutation.mutateAsync({
               audioBase64: base64,
@@ -251,11 +286,14 @@ export function ThanalBots({ lang, compact = false }: ThanalBotsProps) {
               language: lang,
             });
             if (res.text) {
+              setSttStatus(`Sarvam AI (${res.provider}): "${res.text}"`);
               setInputText(res.text);
               void handleSend(res.text);
+            } else {
+              setSttStatus(null);
             }
           } catch {
-            // silent fallback
+            setSttStatus(lang === "ml" ? "ശബ്ദം വ്യക്തമായില്ല — വീണ്ടും ശ്രമിക്കാം" : "Could not catch audio — please try again");
           }
         };
         reader.readAsDataURL(blob);
@@ -434,17 +472,46 @@ export function ThanalBots({ lang, compact = false }: ThanalBotsProps) {
                     </span>
                     <button
                       type="button"
-                      onClick={() => playBotAudio(botSpec.id)}
+                      onClick={() =>
+                        playDynamicReply(
+                          botSpec.id,
+                          msg.text,
+                          msg.audioBase64,
+                          msg.audioMimeType,
+                          false
+                        )
+                      }
                       className="text-[11px] font-bold text-[#2563EB] inline-flex items-center gap-1 hover:underline"
                     >
                       <Volume2 className="w-3 h-3" /> Replay
                     </button>
                   </div>
                   <p className="text-sm text-black leading-relaxed">{msg.text}</p>
+                  {(msg.provider || msg.voiceProvider) && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      {msg.provider && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                          {msg.provider}
+                        </span>
+                      )}
+                      {msg.voiceProvider && (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-violet-50 text-violet-700">
+                          {msg.voiceProvider}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             );
           })}
+
+          {sttStatus && (
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-sky-50 border border-sky-200 text-xs font-semibold text-sky-900">
+              <Mic className="w-3.5 h-3.5 text-[#2563EB]" />
+              <span>{sttStatus}</span>
+            </div>
+          )}
 
           {converseMutation.isPending && (
             <div className="flex items-center gap-2.5 text-xs font-bold text-black/70 pl-1">

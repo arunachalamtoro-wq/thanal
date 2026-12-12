@@ -164,17 +164,21 @@ export default function Home() {
       }
 
       // 4. Subtle ScrollTrigger parallax on Hero Ghibli Meadow
-      gsap.to(".hero-meadow-parallax", {
-        yPercent: 10,
-        scale: 1.04,
-        ease: "none",
-        scrollTrigger: {
-          trigger: ".hero-meadow-wrap",
-          start: "top bottom",
-          end: "bottom top",
-          scrub: true,
-        },
-      });
+      gsap.fromTo(
+        ".hero-meadow-parallax",
+        { scale: 1.06, yPercent: 0 },
+        {
+          scale: 1.12,
+          yPercent: -4,
+          ease: "none",
+          scrollTrigger: {
+            trigger: ".hero-meadow-wrap",
+            start: "top top",
+            end: "bottom top",
+            scrub: true,
+          },
+        }
+      );
 
       // 5. Floating glass badges gentle sine drift
       gsap.to(".glass-float", {
@@ -354,13 +358,13 @@ export default function Home() {
 
       {/* HERO SECTION — Pure White Top + Kinetic GSAP Headline + Frosted Glass Pills + Seedance 2.5 Meadow */}
       {/* HERO SECTION — Full-Bleed Edge-to-Edge Cover Using ONLY the Attached Kerala Meadow Image */}
-      <section className="relative w-full min-h-[92vh] sm:min-h-screen flex flex-col justify-between overflow-hidden m-0 p-0">
+      <section className="relative w-full min-h-screen flex flex-col justify-between overflow-hidden m-0 p-0 bg-[#6BA9E8]">
         {/* Full-Bleed Edge-to-Edge Background Image (Zero Margin, Zero Space, Mobile Responsive) */}
         <div className="hero-meadow-wrap absolute inset-0 w-full h-full pointer-events-none">
           <img
             src={HERO_SKY_IMAGE}
             alt="Sunlit Kerala backwaters, lone shade tree, and serene pastel clouds"
-            className="hero-meadow-parallax w-full h-full object-cover object-[68%_bottom] sm:object-bottom"
+            className="hero-meadow-parallax w-full h-full object-cover object-center scale-[1.06]"
           />
         </div>
 
