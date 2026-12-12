@@ -23,7 +23,7 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 
 const HERO_SKY_IMAGE =
@@ -85,6 +85,52 @@ export default function Home() {
   const [calmOpen, setCalmOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const kineticWordRef = useRef<HTMLSpanElement>(null);
+  const headerGlassRef = useRef<HTMLDivElement>(null);
+  const waterTurbRef = useRef<SVGFETurbulenceElement>(null);
+  const waterDispRef = useRef<SVGFEDisplacementMapElement>(null);
+
+  // Scroll-reactive crystal-clear water-glass caustic sheen & subtle optical refraction ripple
+  useEffect(() => {
+    let lastY = window.scrollY;
+    let settleTimer: number | null = null;
+    let rafId: number | null = null;
+
+    const onScroll = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        const y = window.scrollY;
+        const velocity = Math.min(Math.abs(y - lastY), 48);
+        lastY = y;
+
+        const shift = ((y * 0.22) % 120) - 10;
+        if (headerGlassRef.current) {
+          headerGlassRef.current.style.setProperty("--water-shift", `${shift.toFixed(1)}%`);
+        }
+        if (waterTurbRef.current && waterDispRef.current) {
+          const freqX = (0.012 + (y % 400) * 0.00002 + velocity * 0.00018).toFixed(4);
+          const freqY = (0.036 + velocity * 0.00045).toFixed(4);
+          const scale = (3.5 + velocity * 0.22).toFixed(2);
+          waterTurbRef.current.setAttribute("baseFrequency", `${freqX} ${freqY}`);
+          waterDispRef.current.setAttribute("scale", scale);
+        }
+
+        if (settleTimer !== null) window.clearTimeout(settleTimer);
+        settleTimer = window.setTimeout(() => {
+          if (waterDispRef.current) {
+            waterDispRef.current.setAttribute("scale", "3.5");
+          }
+        }, 160);
+      });
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (settleTimer !== null) window.clearTimeout(settleTimer);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
 
   const demoRoutine = PRESET_ROUTINES[selectedRoutineIdx] ?? PRESET_ROUTINES[0];
   const step = demoRoutine.steps[previewStep] ?? demoRoutine.steps[0];
@@ -262,9 +308,36 @@ export default function Home() {
         className="scroll-progress-bar fixed top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-[#2563EB] via-[#10B981] to-[#38BDF8] origin-left scale-x-0 z-50 pointer-events-none"
       />
 
-      {/* Frosted Glassmorphic Minimalist Header */}
+      {/* Hidden SVG Optical Water-Glass Refraction Filter (Zero Blur — Pure Liquid Glass) */}
+      <svg className="sr-only" aria-hidden="true" width="0" height="0">
+        <defs>
+          <filter id="thanal-water-glass" x="-10%" y="-10%" width="120%" height="120%">
+            <feTurbulence
+              ref={waterTurbRef}
+              type="fractalNoise"
+              baseFrequency="0.012 0.036"
+              numOctaves="2"
+              seed="4"
+              result="waterNoise"
+            />
+            <feDisplacementMap
+              ref={waterDispRef}
+              in="SourceGraphic"
+              in2="waterNoise"
+              scale="3.5"
+              xChannelSelector="R"
+              yChannelSelector="G"
+            />
+          </filter>
+        </defs>
+      </svg>
+
+      {/* Crystal-Clear Liquid Water-Glass Header (Zero Blur + Scroll Ripple) */}
       <header className="fixed top-3 left-0 right-0 z-40 px-3 sm:px-6">
-        <div className="max-w-6xl mx-auto bg-white/65 backdrop-blur-2xl border border-white/85 shadow-[0_14px_40px_-14px_rgba(15,23,42,0.14)] rounded-full px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-1.5 sm:gap-4">
+        <div
+          ref={headerGlassRef}
+          className="thanal-liquid-glass max-w-6xl mx-auto rounded-full px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-1.5 sm:gap-4"
+        >
           <Link href="/" className="flex items-center gap-2 min-w-0 shrink">
             <img
               src={THANAL_LOGO}
@@ -365,7 +438,7 @@ export default function Home() {
             )}
           </h1>
 
-          <p className="hero-stagger mt-5 text-base sm:text-lg text-slate-600 max-w-xl mx-auto leading-relaxed">
+          <p className="hero-stagger mt-5 text-base sm:text-lg text-[#000000] font-medium max-w-xl mx-auto leading-relaxed">
             {lang === "ml"
               ? "ഓട്ടിസം, എ.ഡി.എച്ച്.ഡി, ബുദ്ധിപരമായ വെല്ലുവിളികൾ നേരിടുന്നവർക്കും അവരുടെ കുടുംബങ്ങൾക്കും വേണ്ടിയുള്ള ശാന്തമായ മലയാളം-ഫസ്റ്റ് കെയർ കമ്പാനിയൻ."
               : "Visual step guidance, 1-tap Calm Mode, Malayalam voice AI, WhatsApp care handoffs, and ₹5 printable A4 pocket cards—all in one calm place."}
