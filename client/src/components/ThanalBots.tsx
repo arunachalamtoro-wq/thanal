@@ -2,11 +2,13 @@ import { gsap, prefersReducedMotion } from "@/lib/gsapSetup";
 import { VoiceDictationButton } from "@/components/VoiceDictationButton";
 import { playCalmBell, playRoutineReady, playTapChime } from "@/lib/sensoryFeedback";
 import { speakText } from "@/lib/speech";
+import { trpc } from "@/lib/trpc";
 import { Language } from "@shared/sahachariData";
 import {
   ArrowRight,
   ArrowUpRight,
   CheckCircle2,
+  Loader2,
   Lock,
   Pause,
   Send,
@@ -165,31 +167,43 @@ export function ThanalBots({ lang, onOpenCalmMode, compact = false }: ThanalBots
   const [kuttiPreset, setKuttiPreset] = useState<"sports" | "hospital">("sports");
   const [thanalShowEmergency, setThanalShowEmergency] = useState(false);
   const [talkInput, setTalkInput] = useState("");
-  const [botReply, setBotReply] = useState<{ userText: string; replyText: string } | null>(null);
+  const [botReply, setBotReply] = useState<{
+    userText: string;
+    replyText: string;
+    badge?: string;
+  } | null>(null);
 
   const activeBot = BOTS.find(b => b.id === activeId) ?? BOTS[0];
+  const converseMutation = trpc.bots.converse.useMutation();
 
-  const handleTalkSubmit = (rawText: string) => {
+  const playBase64Audio = (b64: string, mime: string, fallbackText: string) => {
+    stopVoice();
+    setSpeakingBotId(activeBot.id);
+    const audio = new Audio(`data:${mime};base64,${b64}`);
+    audioRef.current = audio;
+    audio.onended = () => setSpeakingBotId(null);
+    audio.onerror = () => {
+      setSpeakingBotId(null);
+      speakText(fallbackText, lang);
+    };
+    audio.play().catch(() => {
+      setSpeakingBotId(null);
+      speakText(fallbackText, lang);
+    });
+  };
+
+  const handleTalkSubmit = async (rawText: string) => {
     const cleaned = rawText.trim();
     if (!cleaned) return;
     const lower = cleaned.toLowerCase();
-    let reply = "";
 
     if (activeBot.id === "aasha") {
       setAashaBreathing(true);
       setAashaPhase("in");
       playCalmBell();
-      reply =
-        lang === "ml"
-          ? `ഞാൻ കൂടെയുണ്ട്. "${cleaned}" — നമുക്ക് ഇപ്പോൾ 4 സെക്കൻഡ് പതുക്കെ ശ്വസിക്കാം.`
-          : `I hear you: "${cleaned}". You are safe — let us take one slow 4-second breath together right now.`;
     } else if (activeBot.id === "neela") {
       setNeelaStep(s => (s + 1) % NEELA_MINI_STEPS.length);
       playTapChime();
-      reply =
-        lang === "ml"
-          ? `നല്ലത്! "${cleaned}" — നമുക്ക് ഒരു സമയം ഒരു ശാന്തമായ പടി മാത്രം മുന്നോട്ട് പോകാം.`
-          : `Got it! For "${cleaned}", we take just one calm step at a time with a 2-minute warning.`;
     } else if (activeBot.id === "kutti") {
       if (lower.includes("hospital") || lower.includes("phc") || lower.includes("ആശുപത്രി")) {
         setKuttiPreset("hospital");
@@ -197,24 +211,39 @@ export function ThanalBots({ lang, onOpenCalmMode, compact = false }: ThanalBots
         setKuttiPreset("sports");
       }
       playRoutineReady();
-      reply =
-        lang === "ml"
-          ? `കേട്ടു! "${cleaned}" — ഇതിനായി 4 ചെറിയ മലയാളം + English പടികൾ ഞാൻ തയ്യാറാക്കി വെച്ചിട്ടുണ്ട്!`
-          : `Heard you! "${cleaned}" — I can break that into 4 calm Malayalam + English steps in Voice Builder!`;
     } else {
       if (lower.includes("emergency") || lower.includes("call") || lower.includes("contact")) {
         setThanalShowEmergency(true);
       }
       playTapChime();
-      reply =
-        lang === "ml"
-          ? `സുരക്ഷിതമായി രേഖപ്പെടുത്തി: "${cleaned}". നിങ്ങളുടെ സമ്മതത്തോടെ മാത്രമേ QR പാസ്‌പോർട്ട് പങ്കിടൂ.`
-          : `Noted safely: "${cleaned}". Your Smart Emergency QR only shares what you explicitly consent to.`;
     }
 
-    setBotReply({ userText: cleaned, replyText: reply });
     setTalkInput("");
-    speakText(reply, lang);
+    try {
+      const res = await converseMutation.mutateAsync({
+        botId: activeBot.id,
+        message: cleaned,
+        lang,
+        speak: true,
+      });
+      setBotReply({
+        userText: cleaned,
+        replyText: res.replyText,
+        badge: `${res.provider} · ${res.audioBase64 ? `Gemini Live TTS (${res.voiceName})` : "Device Voice"}`,
+      });
+      if (res.audioBase64 && res.audioMimeType) {
+        playBase64Audio(res.audioBase64, res.audioMimeType, res.replyText);
+      } else {
+        speakText(res.replyText, lang);
+      }
+    } catch {
+      const fallback =
+        lang === "ml"
+          ? `ഞാൻ കൂടെയുണ്ട്. "${cleaned}" — നമുക്ക് പതുക്കെ ഒരു പടി മാത്രം മുന്നോട്ട് പോകാം.`
+          : `I hear you: "${cleaned}". Let us take one slow breath and move one calm step at a time.`;
+      setBotReply({ userText: cleaned, replyText: fallback, badge: "Offline Calm Fallback" });
+      speakText(fallback, lang);
+    }
   };
 
   useEffect(() => {
@@ -671,17 +700,32 @@ export function ThanalBots({ lang, onOpenCalmMode, compact = false }: ThanalBots
               />
               <button
                 type="submit"
-                disabled={!talkInput.trim()}
+                disabled={!talkInput.trim() || converseMutation.isPending}
                 className="h-11 px-4 rounded-full bg-[#111111] text-white font-bold text-xs inline-flex items-center gap-1.5 hover:bg-[#262626] disabled:opacity-40 shrink-0"
               >
-                <Send className="w-3.5 h-3.5" />
-                <span>{lang === "ml" ? "അയക്കാം" : "Reply"}</span>
+                {converseMutation.isPending ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Send className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {converseMutation.isPending
+                    ? "Thinking..."
+                    : lang === "ml"
+                    ? "അയക്കാം"
+                    : "Reply"}
+                </span>
               </button>
             </form>
           </div>
 
           {botReply && (
             <div className="rounded-2xl bg-white/90 border border-blue-200/70 p-3.5 text-xs sm:text-sm space-y-1">
+              {botReply.badge && (
+                <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-[#2563EB] bg-blue-50 px-2 py-0.5 rounded-full mb-1">
+                  {botReply.badge}
+                </span>
+              )}
               <p className="text-slate-500">
                 <span className="font-bold text-slate-700">You:</span> "{botReply.userText}"
               </p>

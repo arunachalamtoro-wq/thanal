@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { COOKIE_NAME } from "@shared/const";
 import { nanoid } from "nanoid";
 import { z } from "zod";
@@ -363,6 +364,38 @@ export const appRouter = router({
       .mutation(async ({ input }) => {
         const buffer = Buffer.from(input.audioBase64, "base64");
         const ext = input.mimeType.includes("mp4") ? "m4a" : "webm";
+
+        // 1. Try ultra-fast Groq Cloud Whisper Large v3 Turbo first
+        const groqKey = process.env.GROQ_API_KEY;
+        if (groqKey) {
+          try {
+            const form = new FormData();
+            const blob = new Blob([buffer], { type: input.mimeType });
+            form.append("file", blob, `dictation.${ext}`);
+            form.append("model", "whisper-large-v3-turbo");
+            form.append(
+              "prompt",
+              "Kerala caregiver speech in Malayalam (മലയാളം), Manglish, or English about BUDS school, Kochi Water Metro, sports day, or sensory calm."
+            );
+            const groqRes = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${groqKey}`,
+                "User-Agent": "ThanalApp/1.0",
+              },
+              body: form,
+            });
+            if (groqRes.ok) {
+              const json = (await groqRes.json()) as { text?: string };
+              if (json.text && json.text.trim()) {
+                return { text: json.text.trim(), language: input.language, provider: "groq-whisper" };
+              }
+            }
+          } catch (err) {
+            console.warn("[Groq Whisper] Falling back to Manus STT:", err);
+          }
+        }
+
         const { key } = await storagePutPrivate(
           `voice/dictation-${nanoid(8)}.${ext}`,
           buffer,
@@ -378,6 +411,180 @@ export const appRouter = router({
           throw new Error(res.error);
         }
         return { text: res.text, language: res.language };
+      }),
+  }),
+
+  bots: router({
+    converse: publicProcedure
+      .input(
+        z.object({
+          botId: z.enum(["aasha", "neela", "kutti", "thanal"]),
+          message: z.string().min(1).max(400),
+          lang: z.enum(["ml", "en"]).default("ml"),
+          speak: z.boolean().default(true),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const BOT_PROFILES = {
+          aasha: {
+            voice: "Vindemiatrix",
+            persona:
+              "You are Aasha (ആശ), a warm, gentle, sensory-safe Calm Mode companion in Kerala. Speak in 1-2 short soothing sentences. Help with breathing, noise overload, or anxiety. Never diagnose.",
+          },
+          neela: {
+            voice: "Erinome",
+            persona:
+              "You are Neela (നീല), a clear, friendly Kochi Water Metro, bus, and BUDS school Step Navigator. Reply in 1-2 short reassuring sentences focusing on just the next single step and a 2-minute warning.",
+          },
+          kutti: {
+            voice: "Leda",
+            persona:
+              "You are Kutti (കുട്ടി), a cheerful Malayalam & Manglish Voice AI buddy. Reply in 1-2 warm sentences turning the user's event (like school sports day or hospital visit) into 2-3 tiny calm steps.",
+          },
+          thanal: {
+            voice: "Achird",
+            persona:
+              "You are Thanal (തണൽ), a steady, trustworthy Care Guardian. Reply in 1-2 short reassuring sentences about Care Passports, WhatsApp handoffs, and privacy-protected Smart Emergency QR codes.",
+          },
+        } as const;
+
+        const profile = BOT_PROFILES[input.botId];
+        const langInstruction =
+          input.lang === "ml"
+            ? "Reply primarily in simple, warm natural Malayalam (മലയാളം), max 2 short sentences."
+            : "Reply in simple, warm plain English (you may greet with Namaskaram), max 2 short sentences.";
+
+        let replyText = "";
+        let provider = "offline-fallback";
+
+        // 1. Ultra-fast Groq Cloud inference (openai/gpt-oss-20b)
+        const groqKey = process.env.GROQ_API_KEY;
+        if (groqKey) {
+          try {
+            const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${groqKey}`,
+                "Content-Type": "application/json",
+                "User-Agent": "ThanalApp/1.0",
+              },
+              body: JSON.stringify({
+                model: "openai/gpt-oss-20b",
+                reasoning_effort: "low",
+                max_tokens: 260,
+                messages: [
+                  { role: "system", content: `${profile.persona} ${langInstruction}` },
+                  { role: "user", content: input.message },
+                ],
+              }),
+            });
+            if (res.ok) {
+              const json = (await res.json()) as {
+                choices?: Array<{ message?: { content?: string } }>;
+              };
+              const content = json.choices?.[0]?.message?.content?.trim();
+              if (content) {
+                replyText = content;
+                provider = "Groq Cloud";
+              }
+            }
+          } catch (err) {
+            console.warn("[Groq Bots] Error:", err);
+          }
+        }
+
+        // 2. OpenRouter Free Fallback if Groq didn't return text
+        const openRouterKey = process.env.OPENROUTER_API_KEY;
+        if (!replyText && openRouterKey) {
+          try {
+            const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${openRouterKey}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                model: "openrouter/free",
+                max_tokens: 180,
+                messages: [
+                  { role: "system", content: `${profile.persona} ${langInstruction}` },
+                  { role: "user", content: input.message },
+                ],
+              }),
+            });
+            if (res.ok) {
+              const json = (await res.json()) as {
+                choices?: Array<{ message?: { content?: string } }>;
+              };
+              const content = json.choices?.[0]?.message?.content?.trim();
+              if (content) {
+                replyText = content;
+                provider = "OpenRouter Free";
+              }
+            }
+          } catch (err) {
+            console.warn("[OpenRouter Bots] Error:", err);
+          }
+        }
+
+        // 3. Deterministic calm fallback
+        if (!replyText) {
+          replyText =
+            input.lang === "ml"
+              ? `ഞാൻ കൂടെയുണ്ട്. നമുക്ക് പതുക്കെ ശ്വസിക്കാം, ഒരു സമയം ഒരു പടി മാത്രം.`
+              : `I am right here with you. Let us take one slow breath and move one calm step at a time.`;
+        }
+
+        // 4. Live Gemini 3.8 Flash Lite TTS with each bot's custom voice
+        let audioBase64: string | null = null;
+        let audioMimeType: string | null = null;
+        const geminiKey = process.env.GEMINI_API_KEY;
+        if (input.speak && geminiKey) {
+          try {
+            const ttsRes = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent?key=${geminiKey}`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  contents: [{ parts: [{ text: replyText }] }],
+                  generationConfig: {
+                    responseModalities: ["AUDIO"],
+                    speechConfig: {
+                      voiceConfig: {
+                        prebuiltVoiceConfig: { voiceName: profile.voice },
+                      },
+                    },
+                  },
+                }),
+              }
+            );
+            if (ttsRes.ok) {
+              const ttsJson = (await ttsRes.json()) as {
+                candidates?: Array<{
+                  content?: {
+                    parts?: Array<{ inlineData?: { mimeType?: string; data?: string } }>;
+                  };
+                }>;
+              };
+              const inline = ttsJson.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+              if (inline?.data) {
+                audioBase64 = inline.data;
+                audioMimeType = inline.mimeType ?? "audio/wav";
+              }
+            }
+          } catch (err) {
+            console.warn("[Gemini Live TTS] Error:", err);
+          }
+        }
+
+        return {
+          replyText,
+          provider,
+          voiceName: profile.voice,
+          audioBase64,
+          audioMimeType,
+        };
       }),
   }),
 

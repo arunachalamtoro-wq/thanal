@@ -1,8 +1,9 @@
 import { VoiceDictationButton } from "@/components/VoiceDictationButton";
 import { playCalmBell, playRoutineReady, playTapChime } from "@/lib/sensoryFeedback";
 import { speakText } from "@/lib/speech";
+import { trpc } from "@/lib/trpc";
 import { Language } from "@shared/sahachariData";
-import { Pause, Send, ShieldAlert, Sparkles, Volume2, X } from "lucide-react";
+import { Loader2, Pause, Send, ShieldAlert, Sparkles, Volume2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 
@@ -64,6 +65,7 @@ export function FloatingBotCompanion({ lang, onOpenCalmMode }: FloatingBotCompan
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const bot = FLOATING_BOTS.find(b => b.id === botId) ?? FLOATING_BOTS[0];
+  const converseMutation = trpc.bots.converse.useMutation();
 
   useEffect(() => {
     return () => {
@@ -86,38 +88,50 @@ export function FloatingBotCompanion({ lang, onOpenCalmMode }: FloatingBotCompan
     audio.play().catch(() => setSpeaking(false));
   };
 
-  const handleSend = (text: string) => {
+  const handleSend = async (text: string) => {
     const cleaned = text.trim();
     if (!cleaned) return;
-    let response = "";
     if (bot.id === "aasha") {
       playCalmBell();
-      response =
+    } else if (bot.id === "kutti") {
+      playRoutineReady();
+    } else {
+      playTapChime();
+    }
+    setInput("");
+    try {
+      const res = await converseMutation.mutateAsync({
+        botId: bot.id,
+        message: cleaned,
+        lang,
+        speak: true,
+      });
+      setReply(res.replyText);
+      if (res.audioBase64 && res.audioMimeType) {
+        audioRef.current?.pause();
+        const audio = new Audio(`data:${res.audioMimeType};base64,${res.audioBase64}`);
+        audioRef.current = audio;
+        setSpeaking(true);
+        audio.onended = () => setSpeaking(false);
+        audio.onerror = () => {
+          setSpeaking(false);
+          speakText(res.replyText, lang);
+        };
+        audio.play().catch(() => {
+          setSpeaking(false);
+          speakText(res.replyText, lang);
+        });
+      } else {
+        speakText(res.replyText, lang);
+      }
+    } catch {
+      const fallback =
         lang === "ml"
           ? `ഞാൻ കൂടെയുണ്ട്. "${cleaned}" — പതുക്കെ ശ്വസിക്കാം, നിങ്ങൾ സുരക്ഷിതമാണ്.`
           : `I'm right here. "${cleaned}" — breathe slowly with me, you are safe.`;
-    } else if (bot.id === "neela") {
-      playTapChime();
-      response =
-        lang === "ml"
-          ? `നല്ലത്! "${cleaned}" — ഒരു സമയം ഒരു ശാന്തമായ പടി മാത്രം മുന്നോട്ട് പോകാം.`
-          : `Got it! For "${cleaned}", let's take just one calm step at a time.`;
-    } else if (bot.id === "kutti") {
-      playRoutineReady();
-      response =
-        lang === "ml"
-          ? `കേട്ടു! "${cleaned}" — ഇതിനായി ചെറിയ മലയാളം + English പടികൾ AI Builder-ൽ തയ്യാറാക്കാം.`
-          : `Heard you! "${cleaned}" — tap AI Builder to turn this into 4 calm steps.`;
-    } else {
-      playTapChime();
-      response =
-        lang === "ml"
-          ? `രേഖപ്പെടുത്തി: "${cleaned}". നിങ്ങളുടെ സുരക്ഷിത QR കെയർ പാസ്‌പോർട്ട് തയ്യാറാണ്.`
-          : `Noted safely: "${cleaned}". Your privacy-protected Emergency QR is ready in Care Circle.`;
+      setReply(fallback);
+      speakText(fallback, lang);
     }
-    setReply(response);
-    setInput("");
-    speakText(response, lang);
   };
 
   return (
@@ -235,11 +249,15 @@ export function FloatingBotCompanion({ lang, onOpenCalmMode }: FloatingBotCompan
               />
               <button
                 type="submit"
-                disabled={!input.trim()}
+                disabled={!input.trim() || converseMutation.isPending}
                 aria-label="Send message to bot"
                 className="w-9 h-9 rounded-full bg-[#111111] text-white flex items-center justify-center disabled:opacity-40"
               >
-                <Send className="w-3.5 h-3.5" />
+                {converseMutation.isPending ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Send className="w-3.5 h-3.5" />
+                )}
               </button>
             </form>
           </div>
