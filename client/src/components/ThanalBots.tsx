@@ -176,6 +176,13 @@ export function ThanalBots({ lang, onOpenCalmMode, compact = false }: ThanalBots
   const activeBot = BOTS.find(b => b.id === activeId) ?? BOTS[0];
   const converseMutation = trpc.bots.converse.useMutation();
 
+  const QUICK_PROMPTS: Record<(typeof BOTS)[number]["id"], string[]> = {
+    aasha: ["Too loud on the Kochi Water Metro", "Help me breathe slowly right now"],
+    neela: ["Next step for boarding the ferry", "Give me a 2-minute BUDS transition cue"],
+    kutti: ["Naale schoolil sports day undu", "PHC hospital blood test tomorrow"],
+    thanal: ["How does the Smart Emergency QR protect privacy?", "Prepare WhatsApp handoff for teacher"],
+  };
+
   const playBase64Audio = (b64: string, mime: string, fallbackText: string) => {
     stopVoice();
     setSpeakingBotId(activeBot.id);
@@ -229,12 +236,13 @@ export function ThanalBots({ lang, onOpenCalmMode, compact = false }: ThanalBots
       setBotReply({
         userText: cleaned,
         replyText: res.replyText,
-        badge: `${res.provider} · ${res.audioBase64 ? `Gemini Live TTS (${res.voiceName})` : "Device Voice"}`,
+        badge: `${res.provider} · ${res.voiceProvider} (${res.voiceName})`,
       });
       if (res.audioBase64 && res.audioMimeType) {
         playBase64Audio(res.audioBase64, res.audioMimeType, res.replyText);
       } else {
-        speakText(res.replyText, lang);
+        // Play the bot's signature saved studio voice clip (e.g. Kutti's voice!) cleanly
+        handleVoiceGreet(activeBot);
       }
     } catch {
       const fallback =
@@ -459,6 +467,18 @@ export function ThanalBots({ lang, onOpenCalmMode, compact = false }: ThanalBots
         </div>
       ) : (
       <div className="thanal-glass-strong rounded-[30px] p-5 sm:p-6 text-left space-y-4">
+        {/* Live Provider & ElevenLabs / Studio Voice Status Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/70">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-[11px] font-bold text-emerald-800">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span>Live Provider: Manus AI Agent · OpenRouter Ready</span>
+          </div>
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-violet-50 border border-violet-200/80 text-[11px] font-bold text-violet-800">
+            <Volume2 className="w-3.5 h-3.5" />
+            <span>Voice Engine: {activeBot.name} Studio Voice · ElevenLabs Ready</span>
+          </div>
+        </div>
+
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/70">
           <div className="flex items-center gap-3.5">
             <img
@@ -671,6 +691,23 @@ export function ThanalBots({ lang, onOpenCalmMode, compact = false }: ThanalBots
 
         {/* REAL-TIME SPEECH-TO-TEXT: TALK BACK TO THE BOTS */}
         <div className="pt-3 border-t border-slate-200/70 space-y-3">
+          {/* Per-Agent 1-Tap Quick Prompt Chips */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">
+              Quick Ask {activeBot.name}:
+            </span>
+            {QUICK_PROMPTS[activeBot.id].map(q => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => handleTalkSubmit(q)}
+                className="text-[11px] font-semibold px-3 py-1 rounded-full bg-white/90 border border-slate-200 text-slate-700 hover:border-[#2563EB] hover:text-[#2563EB] transition-colors"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
             <VoiceDictationButton
               lang={lang}

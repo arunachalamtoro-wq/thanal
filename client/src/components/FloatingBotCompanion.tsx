@@ -122,7 +122,7 @@ export function FloatingBotCompanion({ lang, onOpenCalmMode }: FloatingBotCompan
           speakText(res.replyText, lang);
         });
       } else {
-        speakText(res.replyText, lang);
+        toggleVoice();
       }
     } catch {
       const fallback =

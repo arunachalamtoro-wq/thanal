@@ -364,38 +364,6 @@ export const appRouter = router({
       .mutation(async ({ input }) => {
         const buffer = Buffer.from(input.audioBase64, "base64");
         const ext = input.mimeType.includes("mp4") ? "m4a" : "webm";
-
-        // 1. Try ultra-fast Groq Cloud Whisper Large v3 Turbo first
-        const groqKey = process.env.GROQ_API_KEY;
-        if (groqKey) {
-          try {
-            const form = new FormData();
-            const blob = new Blob([buffer], { type: input.mimeType });
-            form.append("file", blob, `dictation.${ext}`);
-            form.append("model", "whisper-large-v3-turbo");
-            form.append(
-              "prompt",
-              "Kerala caregiver speech in Malayalam (മലയാളം), Manglish, or English about BUDS school, Kochi Water Metro, sports day, or sensory calm."
-            );
-            const groqRes = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
-              method: "POST",
-              headers: {
-                Authorization: `Bearer ${groqKey}`,
-                "User-Agent": "ThanalApp/1.0",
-              },
-              body: form,
-            });
-            if (groqRes.ok) {
-              const json = (await groqRes.json()) as { text?: string };
-              if (json.text && json.text.trim()) {
-                return { text: json.text.trim(), language: input.language, provider: "groq-whisper" };
-              }
-            }
-          } catch (err) {
-            console.warn("[Groq Whisper] Falling back to Manus STT:", err);
-          }
-        }
-
         const { key } = await storagePutPrivate(
           `voice/dictation-${nanoid(8)}.${ext}`,
           buffer,
@@ -427,22 +395,26 @@ export const appRouter = router({
       .mutation(async ({ input }) => {
         const BOT_PROFILES = {
           aasha: {
-            voice: "Vindemiatrix",
+            voice: "Aasha Studio",
+            elevenVoiceId: "EXAVITQu4vr4xnSDxMaL",
             persona:
               "You are Aasha (ആശ), a warm, gentle, sensory-safe Calm Mode companion in Kerala. Speak in 1-2 short soothing sentences. Help with breathing, noise overload, or anxiety. Never diagnose.",
           },
           neela: {
-            voice: "Erinome",
+            voice: "Neela Studio",
+            elevenVoiceId: "Xb7hH8MSUJpSbSDYk0k2",
             persona:
               "You are Neela (നീല), a clear, friendly Kochi Water Metro, bus, and BUDS school Step Navigator. Reply in 1-2 short reassuring sentences focusing on just the next single step and a 2-minute warning.",
           },
           kutti: {
-            voice: "Leda",
+            voice: "Kutti Studio",
+            elevenVoiceId: "cgSgspJ2msm6clMCkdW9",
             persona:
               "You are Kutti (കുട്ടി), a cheerful Malayalam & Manglish Voice AI buddy. Reply in 1-2 warm sentences turning the user's event (like school sports day or hospital visit) into 2-3 tiny calm steps.",
           },
           thanal: {
-            voice: "Achird",
+            voice: "Thanal Studio",
+            elevenVoiceId: "nPczCjzI2devNBz1zQrb",
             persona:
               "You are Thanal (തണൽ), a steady, trustworthy Care Guardian. Reply in 1-2 short reassuring sentences about Care Passports, WhatsApp handoffs, and privacy-protected Smart Emergency QR codes.",
           },
@@ -457,43 +429,25 @@ export const appRouter = router({
         let replyText = "";
         let provider = "offline-fallback";
 
-        // 1. Ultra-fast Groq Cloud inference (openai/gpt-oss-20b)
-        const groqKey = process.env.GROQ_API_KEY;
-        if (groqKey) {
-          try {
-            const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-              method: "POST",
-              headers: {
-                Authorization: `Bearer ${groqKey}`,
-                "Content-Type": "application/json",
-                "User-Agent": "ThanalApp/1.0",
-              },
-              body: JSON.stringify({
-                model: "openai/gpt-oss-20b",
-                reasoning_effort: "low",
-                max_tokens: 260,
-                messages: [
-                  { role: "system", content: `${profile.persona} ${langInstruction}` },
-                  { role: "user", content: input.message },
-                ],
-              }),
-            });
-            if (res.ok) {
-              const json = (await res.json()) as {
-                choices?: Array<{ message?: { content?: string } }>;
-              };
-              const content = json.choices?.[0]?.message?.content?.trim();
-              if (content) {
-                replyText = content;
-                provider = "Groq Cloud";
-              }
-            }
-          } catch (err) {
-            console.warn("[Groq Bots] Error:", err);
+        // 1. Primary: Manus Best AI Model (invokeLLM) for nuanced Malayalam & Kerala care tasks
+        try {
+          const llmRes = await invokeLLM({
+            messages: [
+              { role: "system", content: `${profile.persona} ${langInstruction}` },
+              { role: "user", content: input.message },
+            ],
+            maxTokens: 180,
+          });
+          const raw = llmRes.choices?.[0]?.message?.content;
+          if (typeof raw === "string" && raw.trim()) {
+            replyText = raw.trim();
+            provider = "Manus AI Agent";
           }
+        } catch (err) {
+          console.warn("[Manus AI Bots] Falling back to OpenRouter Free:", err);
         }
 
-        // 2. OpenRouter Free Fallback if Groq didn't return text
+        // 2. OpenRouter Free Fallback
         const openRouterKey = process.env.OPENROUTER_API_KEY;
         if (!replyText && openRouterKey) {
           try {
@@ -536,45 +490,36 @@ export const appRouter = router({
         }
 
         // 4. Live Gemini 3.8 Flash Lite TTS with each bot's custom voice
+        // 4. Direct ElevenLabs REST TTS (when ELEVENLABS_API_KEY is configured), else client plays saved studio voice
         let audioBase64: string | null = null;
         let audioMimeType: string | null = null;
-        const geminiKey = process.env.GEMINI_API_KEY;
-        if (input.speak && geminiKey) {
+        let voiceProvider: "ElevenLabs Live" | "Saved Studio Voice" = "Saved Studio Voice";
+        const elevenKey = process.env.ELEVENLABS_API_KEY;
+        if (input.speak && elevenKey) {
           try {
             const ttsRes = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent?key=${geminiKey}`,
+              `https://api.elevenlabs.io/v1/text-to-speech/${profile.elevenVoiceId}`,
               {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: {
+                  "xi-api-key": elevenKey,
+                  "Content-Type": "application/json",
+                  Accept: "audio/mpeg",
+                },
                 body: JSON.stringify({
-                  contents: [{ parts: [{ text: replyText }] }],
-                  generationConfig: {
-                    responseModalities: ["AUDIO"],
-                    speechConfig: {
-                      voiceConfig: {
-                        prebuiltVoiceConfig: { voiceName: profile.voice },
-                      },
-                    },
-                  },
+                  text: replyText,
+                  model_id: "eleven_multilingual_v2",
                 }),
               }
             );
             if (ttsRes.ok) {
-              const ttsJson = (await ttsRes.json()) as {
-                candidates?: Array<{
-                  content?: {
-                    parts?: Array<{ inlineData?: { mimeType?: string; data?: string } }>;
-                  };
-                }>;
-              };
-              const inline = ttsJson.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-              if (inline?.data) {
-                audioBase64 = inline.data;
-                audioMimeType = inline.mimeType ?? "audio/wav";
-              }
+              const buf = Buffer.from(await ttsRes.arrayBuffer());
+              audioBase64 = buf.toString("base64");
+              audioMimeType = "audio/mpeg";
+              voiceProvider = "ElevenLabs Live";
             }
           } catch (err) {
-            console.warn("[Gemini Live TTS] Error:", err);
+            console.warn("[ElevenLabs TTS] Falling back to saved studio voice:", err);
           }
         }
 
@@ -582,6 +527,7 @@ export const appRouter = router({
           replyText,
           provider,
           voiceName: profile.voice,
+          voiceProvider,
           audioBase64,
           audioMimeType,
         };

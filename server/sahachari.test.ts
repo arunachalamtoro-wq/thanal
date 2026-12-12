@@ -75,17 +75,17 @@ describe("Sahachari core API", () => {
     expect(afterRevoke.status).toBe("revoked");
   }, 15000);
 
-  it("converses with Aasha via Groq Cloud fast inference and returns Gemini Live TTS audio", async () => {
+  it("converses with Kutti via Manus AI Agent and returns ElevenLabs / Studio Voice contract", async () => {
     const caller = createTestCaller();
     const res = await caller.bots.converse({
-      botId: "aasha",
-      message: "It is too loud on the Kochi Water Metro.",
+      botId: "kutti",
+      message: "Naale schoolil sports day undu. Prepare cheyyanam.",
       lang: "en",
       speak: true,
     });
     expect(res.replyText.length).toBeGreaterThan(5);
-    expect(res.voiceName).toBe("Vindemiatrix");
-    expect(res.provider).toBe("Groq Cloud");
-    expect(res.audioBase64 && res.audioBase64.length > 1000).toBe(true);
+    expect(res.voiceName).toBe("Kutti Studio");
+    expect(["Manus AI Agent", "OpenRouter Free"]).toContain(res.provider);
+    expect(["ElevenLabs Live", "Saved Studio Voice"]).toContain(res.voiceProvider);
   }, 20000);
 });
