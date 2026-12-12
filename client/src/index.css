@@ -93,6 +93,24 @@
   }
 }
 
+.sahachari-reduced-motion *,
+.sahachari-reduced-motion *::before,
+.sahachari-reduced-motion *::after {
+  animation-duration: 0.001ms !important;
+  transition-duration: 0.001ms !important;
+}
+
+.sahachari-high-contrast {
+  --background: #FFFFFF;
+  --foreground: #0A1412;
+  --border: #143D36;
+  --muted-foreground: #182623;
+}
+
+.sahachari-large-text {
+  font-size: 112%;
+}
+
 @media print {
   body {
     background: #FFFFFF !important;

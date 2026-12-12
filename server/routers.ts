@@ -371,9 +371,8 @@ export const appRouter = router({
         const signedUrl = await storageGetSignedUrl(key, 300);
         const res = await transcribeAudio({
           audioUrl: signedUrl,
-          language: input.language === "ml" ? "en" : "en",
           prompt:
-            "Transcribe caregiver routine request or trigger note in English, Malayalam, or Manglish.",
+            "Transcribe Kerala caregiver speech in Malayalam (മലയാളം), Manglish, or English about daily routines, BUDS school, Kochi Water Metro, bus trips, sensory overload, or PHC hospital visits.",
         });
         if ("error" in res) {
           throw new Error(res.error);

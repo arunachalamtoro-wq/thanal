@@ -1,5 +1,6 @@
 import { CalmModeOverlay } from "@/components/CalmModeOverlay";
 import { StepIcon } from "@/components/StepIcon";
+import { gsap, prefersReducedMotion, useGSAP } from "@/lib/gsapSetup";
 import { loadPreferredLang, savePreferredLang, speakText } from "@/lib/speech";
 import { Language, PRESET_ROUTINES } from "@shared/sahachariData";
 import {
@@ -15,7 +16,7 @@ import {
   Volume2,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "wouter";
 
 const HERO_IMAGE = "/manus-storage/public/async-images/6Ny520KeSiVkedDVIaEWCq/image-1.webp";
@@ -25,9 +26,40 @@ export default function Home() {
   const [lang, setLang] = useState<Language>(() => loadPreferredLang());
   const [previewStep, setPreviewStep] = useState(0);
   const [calmOpen, setCalmOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
 
-  const demoRoutine = PRESET_ROUTINES[0]; // Kochi Water Metro & Bus Trip
+  const demoRoutine = PRESET_ROUTINES[0];
   const step = demoRoutine.steps[previewStep];
+
+  useGSAP(
+    () => {
+      if (prefersReducedMotion()) return;
+      gsap.from(".hero-stagger", {
+        y: 22,
+        opacity: 0,
+        duration: 0.72,
+        stagger: 0.09,
+        ease: "sahachariCalm",
+        clearProps: "transform,opacity",
+      });
+
+      gsap.utils.toArray<HTMLElement>(".reveal-section").forEach(section => {
+        gsap.from(section, {
+          y: 24,
+          opacity: 0,
+          duration: 0.7,
+          ease: "sahachariCalm",
+          clearProps: "transform,opacity",
+          scrollTrigger: {
+            trigger: section,
+            start: "top 86%",
+            once: true,
+          },
+        });
+      });
+    },
+    { scope: rootRef }
+  );
 
   const toggleLang = () => {
     const next: Language = lang === "ml" ? "en" : "ml";
@@ -36,38 +68,38 @@ export default function Home() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] text-[#182623]">
-      {/* Header */}
-      <header className="sticky top-0 z-30 bg-[#FAF7F2]/95 backdrop-blur border-b border-[#DDD5C7]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+    <div ref={rootRef} className="min-h-screen bg-[#FAF7F2] text-[#182623]">
+      {/* Fixed Editorial Header */}
+      <header className="sticky top-0 z-30 bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#DDD5C7]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2.5 min-w-0">
             <img
               src={LOGO_IMAGE}
               alt="Sahachari logo"
-              className="w-10 h-10 rounded-xl object-cover border border-[#1B5E53]/20"
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl object-cover border border-[#1B5E53]/20 shrink-0"
             />
-            <div>
-              <div className="font-display font-bold text-xl leading-none text-[#143D36]">
+            <div className="min-w-0">
+              <div className="font-display font-bold text-base sm:text-xl leading-tight text-[#143D36] truncate">
                 Sahachari · സഹചാരി
               </div>
-              <div className="text-xs text-[#4C5F5A] mt-0.5">
+              <div className="hidden sm:block text-xs text-[#4C5F5A] mt-0.5">
                 TechX CogniCraft 2026 · Kochi Water Metro Edition
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={toggleLang}
-              className="min-h-10 px-3.5 rounded-xl bg-white border border-[#DDD5C7] text-sm font-semibold text-[#143D36] flex items-center gap-1.5 hover:bg-[#E6F0EC]"
+              className="min-h-10 px-2.5 sm:px-3.5 rounded-xl bg-white border border-[#DDD5C7] text-xs sm:text-sm font-semibold text-[#143D36] flex items-center gap-1.5 hover:bg-[#E6F0EC] transition-colors shrink-0"
             >
               <Languages className="w-4 h-4 text-[#1B5E53]" />
               <span>{lang === "ml" ? "English" : "മലയാളം"}</span>
             </button>
             <Link
               href="/app"
-              className="min-h-10 px-4 rounded-xl bg-[#1B5E53] text-white font-bold text-sm inline-flex items-center gap-1.5 hover:bg-[#14473E]"
+              className="min-h-10 px-3 sm:px-4 rounded-xl bg-[#1B5E53] text-white font-bold text-xs sm:text-sm inline-flex items-center gap-1.5 hover:bg-[#14473E] transition-colors shrink-0 whitespace-nowrap"
             >
               <span>{lang === "ml" ? "ആപ്പ് തുറക്കാം" : "Open Live App"}</span>
               <ArrowRight className="w-4 h-4" />
@@ -76,62 +108,74 @@ export default function Home() {
         </div>
       </header>
 
-      {/* Hero Section — Asymmetric Editorial Layout */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-10 pb-14 sm:pt-16 sm:pb-20">
+      {/* Hero Section — Balanced Editorial Split */}
+      <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-10 pb-14 sm:pt-14 sm:pb-16">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          <div className="lg:col-span-7 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#E6F0EC] border border-[#1B5E53]/20 text-xs font-bold text-[#143D36]">
+          <div className="lg:col-span-7 space-y-5">
+            <div className="hero-stagger inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#E6F0EC] border border-[#1B5E53]/20 text-xs font-bold text-[#143D36]">
               <span>RPwD Act 2016 Section 2(ze) · Malayalam-First · Offline + Paper</span>
             </div>
 
-            <h1 className="text-4xl sm:text-5xl font-bold text-[#143D36] leading-[1.12] tracking-tight">
+            <h1 className="hero-stagger text-4xl sm:text-5xl font-bold text-[#143D36] leading-[1.15] tracking-tight">
               {lang === "ml"
                 ? "ഓരോ ദിവസത്തെ മാറ്റങ്ങളും ശാന്തമാക്കുന്ന സഹചാരി."
                 : "One calm step at a time—at home, on the bus, and at BUDS school."}
             </h1>
 
-            <p className="text-base sm:text-lg text-[#3D524D] leading-relaxed max-w-2xl">
+            <p className="hero-stagger text-base sm:text-lg text-[#3D524D] leading-relaxed max-w-xl">
               {lang === "ml"
                 ? "ഓട്ടിസം, എ.ഡി.എച്ച്.ഡി, അല്ലെങ്കിൽ ബുദ്ധിപരമായ വെല്ലുവിളികൾ നേരിടുന്നവർക്കും അവരുടെ അമ്മമാർക്കും ബഡ്സ് ടീച്ചർമാർക്കും വേണ്ടിയുള്ള മലയാളം-ഫസ്റ്റ്, ഓഫ്‌ലൈൻ കെയർ കമ്പാനിയൻ."
-                : "Sahachari is a Malayalam-first, offline-capable cognitive transition, Calm Mode, WhatsApp care-handoff, and printable A4 card companion designed for neurodivergent individuals (ages 5–45), family caregivers, and Kerala frontline workers."}
+                : "Sahachari is a Malayalam-first, offline-capable cognitive transition, Calm Mode, WhatsApp care-handoff, and printable A4 card companion for neurodivergent individuals (ages 5–45), family caregivers, and Kerala frontline workers."}
             </p>
 
-            <div className="flex flex-wrap gap-3 pt-1">
+            {/* Clean 2-button primary row + calm secondary text links */}
+            <div className="hero-stagger flex flex-wrap gap-3 pt-1">
               <Link
                 href="/app"
-                className="min-h-14 px-7 rounded-2xl bg-[#1B5E53] text-white font-bold text-base inline-flex items-center gap-2.5 hover:bg-[#14473E] shadow-xs"
+                className="min-h-14 px-7 rounded-2xl bg-[#1B5E53] text-white font-bold text-base inline-flex items-center gap-2.5 hover:bg-[#14473E] shadow-xs transition-all active:scale-[0.98]"
               >
-                <span>{lang === "ml" ? "ലൈവ് ഡെമോ കാണാം" : "Launch Live Companion App"}</span>
+                <span>{lang === "ml" ? "ലൈവ് ഡെമോ തുറക്കാം" : "Launch Live Companion App"}</span>
                 <ArrowRight className="w-5 h-5" />
               </Link>
               <button
                 type="button"
                 onClick={() => setCalmOpen(true)}
-                className="min-h-14 px-6 rounded-2xl bg-[#C75B39] text-white font-bold text-base inline-flex items-center gap-2 hover:bg-[#A94A2C]"
+                className="min-h-14 px-6 rounded-2xl bg-[#C75B39] text-white font-bold text-base inline-flex items-center gap-2 hover:bg-[#A94A2C] transition-all active:scale-[0.98]"
               >
                 <ShieldAlert className="w-5 h-5" />
                 <span>{lang === "ml" ? "ശാന്തമാകൂ പരീക്ഷിക്കാം" : "Try 1-Tap Calm Mode"}</span>
               </button>
+            </div>
+
+            <div className="hero-stagger flex flex-wrap items-center gap-5 pt-1 text-sm font-semibold text-[#1B5E53]">
               <Link
                 href="/print/kochi-water-metro"
-                className="min-h-14 px-5 rounded-2xl bg-white border-2 border-[#DDD5C7] text-[#143D36] font-bold text-base inline-flex items-center gap-2 hover:bg-[#E6F0EC]"
+                className="inline-flex items-center gap-1.5 hover:underline"
               >
-                <Printer className="w-5 h-5 text-[#1B5E53]" />
-                <span>{lang === "ml" ? "A4 കാർഡ്" : "Preview A4 Paper Card"}</span>
+                <Printer className="w-4 h-4" />
+                <span>
+                  {lang === "ml" ? "₹5 A4 പോക്കറ്റ് കാർഡ് കാണാം" : "Preview ₹5 Printable A4 Calm Card"}
+                </span>
               </Link>
+              <span className="text-[#DDD5C7]">|</span>
+              <span className="text-xs font-medium text-[#4C5F5A]">
+                {lang === "ml"
+                  ? "ലോഗിൻ വേണ്ട · ഇന്റർനെറ്റ് ഇല്ലാതെയും പ്രവർത്തിക്കും"
+                  : "Zero login · Works offline on ₹6,000 Android phones"}
+              </span>
             </div>
           </div>
 
-          <div className="lg:col-span-5">
-            <div className="rounded-3xl overflow-hidden border-2 border-[#1B5E53]/20 bg-white shadow-sm">
+          <div className="hero-stagger lg:col-span-5">
+            <div className="rounded-3xl overflow-hidden border-2 border-[#1B5E53]/20 bg-white shadow-md">
               <img
                 src={HERO_IMAGE}
                 alt="Kerala mother and child calmly using a visual step card at Kochi Water Metro"
                 className="w-full aspect-[4/3] object-cover"
               />
-              <div className="p-4 bg-white border-t border-[#EEE7DB] flex items-center justify-between text-xs font-semibold text-[#4C5F5A]">
+              <div className="px-5 py-3.5 bg-white border-t border-[#EEE7DB] flex items-center justify-between gap-2 text-xs font-semibold text-[#4C5F5A]">
                 <span>Built for Kochi buses, Water Metro &amp; 293 Kerala BUDS centres</span>
-                <span className="text-[#1B5E53] font-bold">₹0 for families</span>
+                <span className="text-[#1B5E53] font-bold shrink-0">₹0 for families</span>
               </div>
             </div>
           </div>
@@ -139,7 +183,7 @@ export default function Home() {
       </section>
 
       {/* Embedded Live Interactive Preview Strip */}
-      <section className="bg-[#E6F0EC]/70 border-y border-[#D1E2DB] py-12">
+      <section className="reveal-section bg-[#E6F0EC]/75 border-y border-[#D1E2DB] py-12">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-5 space-y-3">
@@ -158,7 +202,7 @@ export default function Home() {
               </p>
               <div className="flex flex-wrap gap-2 pt-2 text-xs font-semibold text-[#143D36]">
                 <span className="px-3 py-1.5 rounded-full bg-white border border-[#1B5E53]/20 flex items-center gap-1.5">
-                  <Mic className="w-3.5 h-3.5 text-[#1B5E53]" /> Voice Dictation AI
+                  <Mic className="w-3.5 h-3.5 text-[#1B5E53]" /> Malayalam Voice AI
                 </span>
                 <span className="px-3 py-1.5 rounded-full bg-white border border-[#1B5E53]/20 flex items-center gap-1.5">
                   <HeartHandshake className="w-3.5 h-3.5 text-[#1B5E53]" /> WhatsApp Handoff
@@ -170,8 +214,8 @@ export default function Home() {
             </div>
 
             <div className="lg:col-span-7">
-              <div className="bg-white rounded-3xl border-2 border-[#1B5E53] p-6 shadow-xs space-y-5">
-                <div className="flex items-center justify-between">
+              <div className="bg-white rounded-3xl border-2 border-[#1B5E53] p-6 shadow-sm space-y-5">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[#1B5E53] uppercase">
                     Step {previewStep + 1} of {demoRoutine.steps.length} ·{" "}
                     {lang === "ml" ? demoRoutine.nameMl : demoRoutine.nameEn}
@@ -207,7 +251,7 @@ export default function Home() {
                     onClick={() =>
                       setPreviewStep(i => (i === 0 ? demoRoutine.steps.length - 1 : i - 1))
                     }
-                    className="min-h-12 px-4 rounded-xl bg-[#F1ECE3] text-[#182623] font-bold text-sm"
+                    className="min-h-12 px-4 rounded-xl bg-[#F1ECE3] text-[#182623] font-bold text-sm hover:bg-[#E6DFD3]"
                   >
                     Previous
                   </button>
@@ -228,8 +272,8 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Verified User Quotes (Sensing Phase — Avoiding Red Flag #1) */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-16">
+      {/* Verified User Quotes */}
+      <section className="reveal-section max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-16">
         <div className="max-w-2xl mb-8">
           <p className="text-xs font-bold uppercase tracking-widest text-[#C75B39]">
             SHIFT Step 1: Sensing · Verified Evidence, Not Assumptions
@@ -240,43 +284,43 @@ export default function Home() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <blockquote className="bg-white rounded-3xl border border-[#DDD5C7] p-6 flex flex-col justify-between gap-4">
+          <blockquote className="bg-white rounded-3xl border border-[#DDD5C7] p-6 flex flex-col justify-between gap-4 shadow-2xs">
             <p className="text-sm text-[#182623] leading-relaxed">
               "All I used to do was shout on my wife or mother when we were not able to get any idea
               what my child needed due to which he was showing aggressive behavior. At times my wife
               used to cry, and everything was upside down."
             </p>
             <footer className="text-xs font-semibold text-[#4C5F5A] border-t border-[#EEE7DB] pt-3">
-              Indian Father (P2) · *Indian Journal of Psychological Medicine* (PMC8450736)
+              Indian Father (P2) · Indian Journal of Psychological Medicine (PMC8450736)
             </footer>
           </blockquote>
 
-          <blockquote className="bg-white rounded-3xl border border-[#DDD5C7] p-6 flex flex-col justify-between gap-4">
+          <blockquote className="bg-white rounded-3xl border border-[#DDD5C7] p-6 flex flex-col justify-between gap-4 shadow-2xs">
             <p className="text-sm text-[#182623] leading-relaxed">
               "Some parents might be old and there will be only mothers at home… Some doctors will
               insist on bringing the child. It is difficult to bring the child on a bus and all, you
               know right?"
             </p>
             <footer className="text-xs font-semibold text-[#4C5F5A] border-t border-[#EEE7DB] pt-3">
-              Kerala BUDS School Trainer 6 · *Public Health Action* (PMC9983811)
+              Kerala BUDS School Trainer 6 · Public Health Action (PMC9983811)
             </footer>
           </blockquote>
 
-          <blockquote className="bg-white rounded-3xl border border-[#DDD5C7] p-6 flex flex-col justify-between gap-4">
+          <blockquote className="bg-white rounded-3xl border border-[#DDD5C7] p-6 flex flex-col justify-between gap-4 shadow-2xs">
             <p className="text-sm text-[#182623] leading-relaxed">
               "Sometimes when talking to people, my brain doesn't fully process or understand
               everything immediately… People might occasionally get frustrated with me because they
               think I struggle to understand things."
             </p>
             <footer className="text-xs font-semibold text-[#4C5F5A] border-t border-[#EEE7DB] pt-3">
-              Autistic Adult · Live `r/AutisticAdults` Community Thread
+              Autistic Adult · Live r/AutisticAdults Community Thread
             </footer>
           </blockquote>
         </div>
       </section>
 
       {/* Competitor Gap Matrix */}
-      <section className="bg-white border-y border-[#DDD5C7] py-14 sm:py-16">
+      <section className="reveal-section bg-white border-y border-[#DDD5C7] py-14 sm:py-16">
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="max-w-2xl mb-8">
             <p className="text-xs font-bold uppercase tracking-widest text-[#1B5E53]">
@@ -332,7 +376,7 @@ export default function Home() {
                   <td className="p-4"><X className="w-4 h-4 text-[#B43D2C]" /></td>
                   <td className="p-4"><X className="w-4 h-4 text-[#B43D2C]" /></td>
                 </tr>
-                <tr className="bg-[#E6F0EC]/70">
+                <tr className="bg-[#E6F0EC]/80">
                   <td className="p-4 font-bold text-[#143D36]">Sahachari (സഹചാരി)</td>
                   <td className="p-4 font-bold text-[#1B5E53]">Free for families</td>
                   <td className="p-4"><Check className="w-5 h-5 text-[#1B5E53]" /></td>
@@ -347,7 +391,7 @@ export default function Home() {
       </section>
 
       {/* Post-Hackathon Sustainability & Kerala BUDS Pilot */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-16">
+      <section className="reveal-section max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-16">
         <div className="rounded-3xl bg-[#143D36] text-[#FAF7F2] p-8 sm:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-8 space-y-4">
             <p className="text-xs font-bold uppercase tracking-widest text-[#9AD3C2]">
