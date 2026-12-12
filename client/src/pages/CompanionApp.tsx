@@ -1,8 +1,9 @@
 import { AuthControl } from "@/components/AuthModeModal";
 import { CalmModeOverlay } from "@/components/CalmModeOverlay";
-import { FloatingBotCompanion } from "@/components/FloatingBotCompanion";
 import { KeralaSupportMap } from "@/components/KeralaSupportMap";
+import { QrPassportScanner } from "@/components/QrPassportScanner";
 import { SmartQrPassportPanel } from "@/components/SmartQrPassportPanel";
+import { SocialStoryCoach } from "@/components/SocialStoryCoach";
 import { StepIcon } from "@/components/StepIcon";
 import { ThanalBots } from "@/components/ThanalBots";
 import { ThanalFooter } from "@/components/ThanalFooter";
@@ -540,6 +541,30 @@ export default function CompanionApp() {
     }
   };
 
+  // Hands-free Auto-Guide Flow: speaks current step aloud & smoothly advances to the next step
+  useEffect(() => {
+    if (!autoFlow || tab !== "guide" || completed || !activeRoutine) return;
+    const step = activeRoutine.steps[stepIdx];
+    if (!step) return;
+    speakText(
+      lang === "ml"
+        ? `${step.titleMl}. ${step.transitionWarningMl}`
+        : `${step.titleEn}. ${step.transitionWarningEn}`,
+      lang
+    );
+    const timer = window.setTimeout(() => {
+      if (stepIdx + 1 < activeRoutine.steps.length) {
+        playTapChime();
+        setStepIdx(i => i + 1);
+      } else {
+        playRoutineReady();
+        setCompleted(true);
+        setAutoFlow(false);
+      }
+    }, 6500);
+    return () => window.clearTimeout(timer);
+  }, [autoFlow, tab, completed, stepIdx, activeRoutine, lang]);
+
   return (
     <div
       className={`relative min-h-screen text-[#0F172A] flex flex-col overflow-x-hidden ${
@@ -554,7 +579,7 @@ export default function CompanionApp() {
       }}
     >
       {/* Frosted Glass Companion Top Bar */}
-      <header className="sticky top-0 z-30 bg-white/70 backdrop-blur-2xl border-b border-white/80 shadow-xs">
+      <header className="sticky top-2 z-30 max-w-5xl w-[calc(100%-1.5rem)] mx-auto thanal-liquid-glass rounded-3xl mt-2">
         <div className="max-w-5xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
           <Link href="/" className="flex items-center gap-2.5">
             <img
@@ -742,7 +767,7 @@ export default function CompanionApp() {
       </header>
 
       {/* Main Content */}
-      <main className="max-w-5xl w-full mx-auto px-4 py-5 sm:py-7 flex-1">
+      <main className="max-w-5xl w-full mx-auto px-4 py-3 sm:py-4 flex-1">
         {/* TAB: INTERACTIVE 3D BOTS STUDIO + REAL-TIME SPEECH-TO-TEXT TALK-BACK */}
         {tab === "bots" && (
           <div className="space-y-5">
@@ -967,6 +992,29 @@ export default function CompanionApp() {
                       <Volume2 className="w-4 h-4" />
                       <span>{lang === "ml" ? "വായിച്ചു കേൾക്കാം" : "Speak Step Aloud"}</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playTapChime();
+                        setAutoFlow(v => !v);
+                      }}
+                      className={`min-h-11 px-5 rounded-full font-bold text-sm flex items-center gap-2 transition-colors ${
+                        autoFlow
+                          ? "bg-emerald-600 text-white shadow-sm"
+                          : "bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100"
+                      }`}
+                    >
+                      <Sparkles className="w-4 h-4" />
+                      <span>
+                        {autoFlow
+                          ? lang === "ml"
+                            ? "ഓട്ടോ-ഗൈഡ് ഓൺ (നിർത്തുക)"
+                            : "Auto-Flow ON (Pause)"
+                          : lang === "ml"
+                            ? "ഓട്ടോ-വോയ്സ് & അടുത്ത പടി"
+                            : "Auto-Speak & Next"}
+                      </span>
+                    </button>
                   </div>
 
                   {/* Gentle Transition Warning */}
@@ -1043,6 +1091,9 @@ export default function CompanionApp() {
                   </div>
                 </div>
               ) : null}
+              <div className="mt-4">
+                <SocialStoryCoach lang={lang} />
+              </div>
             </div>
           </div>
         )}
@@ -1345,6 +1396,7 @@ export default function CompanionApp() {
                 topTriggers={topTriggers}
                 topCalmers={topCalmers}
               />
+              <QrPassportScanner lang={lang} />
 
               {/* Priority 3: Personalised Trigger Intelligence (Observation-Based, Non-Diagnostic) */}
               {triggerInsight && (
@@ -1576,10 +1628,8 @@ export default function CompanionApp() {
       </main>
 
       <ThanalFooter lang={lang} />
-      {tab !== "bots" && (
-        <FloatingBotCompanion lang={lang} onOpenCalmMode={() => setCalmOpen(true)} />
-      )}
       <CalmModeOverlay open={calmOpen} lang={lang} onClose={() => setCalmOpen(false)} />
     </div>
   );
 }
+  const [autoFlow, setAutoFlow] = useState(false);

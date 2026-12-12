@@ -400,7 +400,7 @@ export const appRouter = router({
             const blob = new Blob([buffer], { type: input.mimeType });
             form.append("file", blob, `dictation.${ext}`);
             form.append("model", "saaras:v3");
-            form.append("mode", "transcribe");
+            form.append("mode", "translit");
             form.append("language_code", "unknown");
 
             const sarvamRes = await fetch("https://api.sarvam.ai/speech-to-text", {
@@ -449,7 +449,7 @@ export const appRouter = router({
     converse: publicProcedure
       .input(
         z.object({
-          botId: z.enum(["aasha", "neela", "kutti", "thanal"]),
+          botId: z.enum(["auto", "aasha", "neela", "kutti", "thanal"]),
           message: z.string().min(1).max(400),
           lang: z.enum(["ml", "en"]).default("ml"),
           speak: z.boolean().default(true),
@@ -458,6 +458,23 @@ export const appRouter = router({
       .mutation(async ({ input, ctx }) => {
         const clientIp = ctx.req?.ip || ctx.req?.headers?.["x-forwarded-for"]?.toString() || "local";
         assertRateLimit(clientIp, "botsConverse", 30);
+
+        const pickBotFromSpeech = (msg: string): "aasha" | "neela" | "kutti" | "thanal" => {
+          const lower = msg.toLowerCase();
+          if (/loud|noise|calm|breath|panic|scared|anxious|overwhelm|quiet|ശബ്ദം|ശാന്ത|പേടി|ഭയം/.test(lower)) {
+            return "aasha";
+          }
+          if (/metro|bus|boat|water|ticket|seat|station|travel|way|step|ബസ്|മെട്രോ|യാത്ര|വഴി/.test(lower)) {
+            return "neela";
+          }
+          if (/qr|passport|whatsapp|emergency|share|card|print|caregiver|doctor|teacher|കാർഡ്|പാസ്പോർട്ട്/.test(lower)) {
+            return "thanal";
+          }
+          return "kutti";
+        };
+        const resolvedBotId: "aasha" | "neela" | "kutti" | "thanal" =
+          input.botId === "auto" ? pickBotFromSpeech(input.message) : input.botId;
+
         const BOT_PROFILES = {
           aasha: {
             voice: "Aasha Studio",
@@ -489,7 +506,7 @@ export const appRouter = router({
           },
         } as const;
 
-        const profile = BOT_PROFILES[input.botId];
+        const profile = BOT_PROFILES[resolvedBotId];
         const langInstruction =
           input.lang === "ml"
             ? "Reply primarily in simple, warm natural Malayalam (മലയാളം), max 2 short sentences."
@@ -499,32 +516,17 @@ export const appRouter = router({
         let provider = "offline-fallback";
 
         // 1. Primary: Manus Best AI Model (invokeLLM) for nuanced Malayalam & Kerala care tasks
-        try {
-          const llmRes = await invokeLLM({
-            messages: [
-              { role: "system", content: `${profile.persona} ${langInstruction}` },
-              { role: "user", content: input.message },
-            ],
-            maxTokens: 180,
-          });
-          const raw = llmRes.choices?.[0]?.message?.content;
-          if (typeof raw === "string" && raw.trim()) {
-            replyText = raw.trim();
-            provider = "Manus AI Agent";
-          }
-        } catch (err) {
-          console.warn("[Manus AI Bots] Falling back to OpenRouter Free:", err);
-        }
-
-        // 2. OpenRouter Free Fallback
+        // 1. Primary: OpenRouter Free Models (openrouter/free)
         const openRouterKey = process.env.OPENROUTER_API_KEY;
-        if (!replyText && openRouterKey) {
+        if (openRouterKey) {
           try {
             const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
               method: "POST",
               headers: {
                 Authorization: `Bearer ${openRouterKey}`,
                 "Content-Type": "application/json",
+                "HTTP-Referer": "https://thanal.manus.space",
+                "X-Title": "Thanal Companion",
               },
               body: JSON.stringify({
                 model: "openrouter/free",
@@ -546,7 +548,27 @@ export const appRouter = router({
               }
             }
           } catch (err) {
-            console.warn("[OpenRouter Bots] Error:", err);
+            console.warn("[OpenRouter Bots] Falling back to Manus AI:", err);
+          }
+        }
+
+        // 2. Fallback: Manus Best AI Model (invokeLLM)
+        if (!replyText) {
+          try {
+            const llmRes = await invokeLLM({
+              messages: [
+                { role: "system", content: `${profile.persona} ${langInstruction}` },
+                { role: "user", content: input.message },
+              ],
+              maxTokens: 180,
+            });
+            const raw = llmRes.choices?.[0]?.message?.content;
+            if (typeof raw === "string" && raw.trim()) {
+              replyText = raw.trim();
+              provider = "Manus AI Agent";
+            }
+          } catch (err) {
+            console.warn("[Manus AI Bots] Error:", err);
           }
         }
 
@@ -636,6 +658,7 @@ export const appRouter = router({
         }
 
         return {
+          botId: resolvedBotId,
           replyText,
           provider,
           voiceName: profile.voice,

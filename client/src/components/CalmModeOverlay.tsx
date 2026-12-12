@@ -112,7 +112,7 @@ export function CalmModeOverlay({ open, lang, onClose }: CalmModeOverlayProps) {
         <div className="bg-white/65 backdrop-blur-2xl border border-white/90 shadow-[0_12px_36px_-14px_rgba(15,47,42,0.14)] rounded-3xl px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src="/assets/bots/aasha-3d.png"
+              src="/manus-storage/public/async-images/B8ksOdKUb9Vr59ixqEDiJw/image-1.webp"
               alt="Aasha Calm Companion"
               className="w-11 h-11 sm:w-12 sm:h-12 object-contain shrink-0 drop-shadow"
               onError={e => {

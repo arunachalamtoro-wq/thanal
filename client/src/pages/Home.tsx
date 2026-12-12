@@ -1,6 +1,5 @@
 import { AuthControl } from "@/components/AuthModeModal";
 import { CalmModeOverlay } from "@/components/CalmModeOverlay";
-import { FloatingBotCompanion } from "@/components/FloatingBotCompanion";
 import { StepIcon } from "@/components/StepIcon";
 import { ThanalBots } from "@/components/ThanalBots";
 import { ThanalFooter } from "@/components/ThanalFooter";
@@ -83,6 +82,7 @@ export default function Home() {
   const [previewStep, setPreviewStep] = useState(0);
   const [openAccordion, setOpenAccordion] = useState("safe");
   const [calmOpen, setCalmOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const kineticWordRef = useRef<HTMLSpanElement>(null);
   const headerGlassRef = useRef<HTMLDivElement>(null);
@@ -96,6 +96,7 @@ export default function Home() {
       rafId = window.requestAnimationFrame(() => {
         rafId = null;
         const y = window.scrollY;
+        setScrolled(y > 80);
         const shift = ((y * 0.22) % 120) - 10;
         if (headerGlassRef.current) {
           headerGlassRef.current.style.setProperty("--water-shift", `${shift.toFixed(1)}%`);
@@ -287,10 +288,14 @@ export default function Home() {
       />
 
       {/* Crystal-Clear Liquid Water-Glass Header (Zero Blur + Zero Text Distortion) */}
-      <header className="fixed top-3 left-0 right-0 z-40 px-3 sm:px-6">
+      <header className="fixed top-3 left-0 right-0 z-40 px-3 sm:px-6 pointer-events-none">
         <div
           ref={headerGlassRef}
-          className="thanal-liquid-glass max-w-6xl mx-auto rounded-full px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-1.5 sm:gap-4"
+          className={`thanal-liquid-glass pointer-events-auto rounded-full flex items-center justify-between transition-all duration-300 ${
+            scrolled
+              ? "w-fit ml-0 sm:ml-4 px-3.5 h-12 shadow-md"
+              : "max-w-6xl mx-auto px-3 sm:px-6 h-14 sm:h-16 gap-1.5 sm:gap-4"
+          }`}
         >
           <Link href="/" className="flex items-center gap-2 min-w-0 shrink">
             <img
@@ -303,6 +308,8 @@ export default function Home() {
             </span>
           </Link>
 
+          {!scrolled && (
+            <>
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-black">
             <a href="#crew" className="whitespace-nowrap hover:text-[#0F172A] transition-colors">
               {lang === "ml" ? "സഹായികൾ" : "Calm Crew"}
@@ -340,6 +347,8 @@ export default function Home() {
               <span>{lang === "ml" ? "തുടങ്ങാം" : "Get Started"}</span>
             </Link>
           </div>
+            </>
+          )}
         </div>
       </header>
 
@@ -909,8 +918,6 @@ export default function Home() {
       </section>
 
       <ThanalFooter lang={lang} />
-
-      <FloatingBotCompanion lang={lang} onOpenCalmMode={() => setCalmOpen(true)} />
 
       <CalmModeOverlay open={calmOpen} lang={lang} onClose={() => setCalmOpen(false)} />
     </div>

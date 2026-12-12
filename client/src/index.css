@@ -225,13 +225,18 @@
 
 /* Frosted Glass Card Design for Homepage Content Cards */
 .thanal-frosted-card {
-  background: rgba(255, 255, 255, 0.78);
-  backdrop-filter: blur(18px) saturate(1.25);
-  -webkit-backdrop-filter: blur(18px) saturate(1.25);
-  border: 1px solid rgba(226, 232, 240, 0.85);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.86) 0%,
+    rgba(240, 249, 255, 0.72) 55%,
+    rgba(236, 253, 245, 0.74) 100%
+  );
+  backdrop-filter: blur(22px) saturate(1.35);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35);
+  border: 1px solid rgba(255, 255, 255, 0.92);
   box-shadow:
-    0 14px 36px -16px rgba(15, 23, 42, 0.14),
-    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    0 18px 44px -18px rgba(15, 23, 42, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
 }
 
 .thanal-liquid-glass::before {
