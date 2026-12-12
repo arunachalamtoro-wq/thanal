@@ -396,24 +396,28 @@ export const appRouter = router({
         const BOT_PROFILES = {
           aasha: {
             voice: "Aasha Studio",
+            studioVoiceId: "Vindemiatrix",
             elevenVoiceId: "EXAVITQu4vr4xnSDxMaL",
             persona:
               "You are Aasha (ആശ), a warm, gentle, sensory-safe Calm Mode companion in Kerala. Speak in 1-2 short soothing sentences. Help with breathing, noise overload, or anxiety. Never diagnose.",
           },
           neela: {
             voice: "Neela Studio",
+            studioVoiceId: "Erinome",
             elevenVoiceId: "Xb7hH8MSUJpSbSDYk0k2",
             persona:
               "You are Neela (നീല), a clear, friendly Kochi Water Metro, bus, and BUDS school Step Navigator. Reply in 1-2 short reassuring sentences focusing on just the next single step and a 2-minute warning.",
           },
           kutti: {
             voice: "Kutti Studio",
+            studioVoiceId: "Leda",
             elevenVoiceId: "cgSgspJ2msm6clMCkdW9",
             persona:
               "You are Kutti (കുട്ടി), a cheerful Malayalam & Manglish Voice AI buddy. Reply in 1-2 warm sentences turning the user's event (like school sports day or hospital visit) into 2-3 tiny calm steps.",
           },
           thanal: {
             voice: "Thanal Studio",
+            studioVoiceId: "Achird",
             elevenVoiceId: "nPczCjzI2devNBz1zQrb",
             persona:
               "You are Thanal (തണൽ), a steady, trustworthy Care Guardian. Reply in 1-2 short reassuring sentences about Care Passports, WhatsApp handoffs, and privacy-protected Smart Emergency QR codes.",
@@ -493,7 +497,8 @@ export const appRouter = router({
         // 4. Direct ElevenLabs REST TTS (when ELEVENLABS_API_KEY is configured), else client plays saved studio voice
         let audioBase64: string | null = null;
         let audioMimeType: string | null = null;
-        let voiceProvider: "ElevenLabs Live" | "Saved Studio Voice" = "Saved Studio Voice";
+        let voiceProvider: "ElevenLabs Live" | "Exact Studio Voice" | "Saved Studio Voice" =
+          "Saved Studio Voice";
         const elevenKey = process.env.ELEVENLABS_API_KEY;
         if (input.speak && elevenKey) {
           try {
@@ -519,7 +524,49 @@ export const appRouter = router({
               voiceProvider = "ElevenLabs Live";
             }
           } catch (err) {
-            console.warn("[ElevenLabs TTS] Falling back to saved studio voice:", err);
+            console.warn("[ElevenLabs TTS] Falling back to exact studio voice:", err);
+          }
+        }
+
+        // 5. Fallback to the exact same studio voice engine (Leda/Vindemiatrix/Erinome/Achird) so every dynamic reply speaks in the bot's exact voice
+        const studioTtsKey = process.env.GEMINI_API_KEY;
+        if (input.speak && !audioBase64 && studioTtsKey) {
+          try {
+            const ttsRes = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:generateContent?key=${studioTtsKey}`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  contents: [{ parts: [{ text: replyText }] }],
+                  generationConfig: {
+                    responseModalities: ["AUDIO"],
+                    speechConfig: {
+                      voiceConfig: {
+                        prebuiltVoiceConfig: { voiceName: profile.studioVoiceId },
+                      },
+                    },
+                  },
+                }),
+              }
+            );
+            if (ttsRes.ok) {
+              const ttsJson = (await ttsRes.json()) as {
+                candidates?: Array<{
+                  content?: {
+                    parts?: Array<{ inlineData?: { mimeType?: string; data?: string } }>;
+                  };
+                }>;
+              };
+              const inline = ttsJson.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+              if (inline?.data) {
+                audioBase64 = inline.data;
+                audioMimeType = inline.mimeType ?? "audio/wav";
+                voiceProvider = "Exact Studio Voice";
+              }
+            }
+          } catch (err) {
+            console.warn("[Studio Voice TTS] Falling back to offline saved voice:", err);
           }
         }
 
