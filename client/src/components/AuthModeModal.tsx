@@ -4,6 +4,7 @@ import { trpc } from "@/lib/trpc";
 import { Language } from "@shared/sahachariData";
 import { CheckCircle2, Cloud, LogOut, ShieldCheck, Smartphone, User, X } from "lucide-react";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 
 interface AuthControlProps {
@@ -68,15 +69,17 @@ export function AuthControl({ lang }: AuthControlProps) {
         )}
       </button>
 
-      {open && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/35 backdrop-blur-md flex items-center justify-center p-4"
-          onClick={() => setOpen(false)}
-        >
+      {open &&
+        typeof document !== "undefined" &&
+        createPortal(
           <div
-            className="thanal-glass-strong w-full max-w-md rounded-[32px] p-6 sm:p-7 space-y-5 text-left"
-            onClick={e => e.stopPropagation()}
+            className="fixed inset-0 z-[999] bg-slate-900/40 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
+            onClick={() => setOpen(false)}
           >
+            <div
+              className="thanal-glass-strong w-full max-w-md max-h-[90vh] overflow-y-auto rounded-[32px] p-6 sm:p-7 space-y-5 text-left my-auto"
+              onClick={e => e.stopPropagation()}
+            >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">
@@ -189,8 +192,9 @@ export function AuthControl({ lang }: AuthControlProps) {
               </div>
             </div>
           </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
     </>
   );
 }

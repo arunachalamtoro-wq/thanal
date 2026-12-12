@@ -79,7 +79,7 @@ function buildPrintableCardHtml(params: {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Sahachari A4 Card — ${escapeHtml(params.titleEn)}</title>
+<title>Thanal · തണൽ A4 Card — ${escapeHtml(params.titleEn)}</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Malayalam:wght@500;700&family=Plus+Jakarta+Sans:wght@500;700&display=swap" rel="stylesheet" />
 <style>
   body { font-family: 'Plus Jakarta Sans', 'Noto Sans Malayalam', sans-serif; background:#FAF7F2; color:#182623; margin:0; padding:24px; }
@@ -104,7 +104,7 @@ function buildPrintableCardHtml(params: {
   <div class="sheet">
     <div class="hdr">
       <div>
-        <div class="brand">Sahachari · സഹചാരി — Printable A4 Visual Routine Strip</div>
+        <div class="brand">Thanal · തണൽ — Printable A4 Visual Routine Strip</div>
         <h1>${escapeHtml(params.titleMl)}</h1>
         <p class="sub">${escapeHtml(params.titleEn)}</p>
       </div>
@@ -122,6 +122,19 @@ function buildPrintableCardHtml(params: {
 </html>`;
 }
 
+// Lightweight per-IP sliding-window rate limiter for AI & voice endpoints
+const aiRateBuckets = new Map<string, number[]>();
+function assertRateLimit(ip: string, bucket: string, limit = 25, windowMs = 60_000) {
+  const key = `${bucket}:${ip}`;
+  const now = Date.now();
+  const recent = (aiRateBuckets.get(key) ?? []).filter(ts => now - ts < windowMs);
+  if (recent.length >= limit) {
+    throw new Error("Rate limit exceeded — please wait a moment and try again.");
+  }
+  recent.push(now);
+  aiRateBuckets.set(key, recent);
+}
+
 export const appRouter = router({
   system: systemRouter,
   auth: router({
@@ -135,7 +148,17 @@ export const appRouter = router({
 
   routines: router({
     list: publicProcedure.query(async () => {
-      return db.listRoutines();
+      const all = await db.listRoutines();
+      const seen = new Set<string>();
+      const deduped = [];
+      for (const r of all) {
+        const norm = r.nameEn.trim().toLowerCase();
+        if (seen.has(norm)) continue;
+        seen.add(norm);
+        deduped.push(r);
+        if (deduped.length >= 25) break;
+      }
+      return deduped;
     }),
 
     create: publicProcedure
@@ -166,7 +189,9 @@ export const appRouter = router({
           context: contextEnum.default("home"),
         })
       )
-      .mutation(async ({ input }) => {
+      .mutation(async ({ input, ctx }) => {
+        const clientIp = ctx.req?.ip || ctx.req?.headers?.["x-forwarded-for"]?.toString() || "local";
+        assertRateLimit(clientIp, "generateAI", 20);
         const fallbackSteps: RoutineStep[] = [
           {
             id: `ai-${nanoid(4)}`,
@@ -361,9 +386,47 @@ export const appRouter = router({
           language: z.enum(["ml", "en"]).default("en"),
         })
       )
-      .mutation(async ({ input }) => {
+      .mutation(async ({ input, ctx }) => {
+        const clientIp = ctx.req?.ip || ctx.req?.headers?.["x-forwarded-for"]?.toString() || "local";
+        assertRateLimit(clientIp, "voiceSTT", 30);
         const buffer = Buffer.from(input.audioBase64, "base64");
         const ext = input.mimeType.includes("mp4") ? "m4a" : "webm";
+
+        // 1. Primary STT: Sarvam AI saaras:v3 (auto Malayalam + English + Manglish)
+        const sarvamKey = process.env.SARVAM_API_KEY;
+        if (sarvamKey) {
+          try {
+            const form = new FormData();
+            const blob = new Blob([buffer], { type: input.mimeType });
+            form.append("file", blob, `dictation.${ext}`);
+            form.append("model", "saaras:v3");
+            form.append("mode", "transcribe");
+            form.append("language_code", "unknown");
+
+            const sarvamRes = await fetch("https://api.sarvam.ai/speech-to-text", {
+              method: "POST",
+              headers: { "api-subscription-key": sarvamKey },
+              body: form,
+            });
+            if (sarvamRes.ok) {
+              const data = (await sarvamRes.json()) as {
+                transcript?: string;
+                language_code?: string;
+              };
+              if (data.transcript && data.transcript.trim().length > 0) {
+                return {
+                  text: data.transcript.trim(),
+                  language: data.language_code ?? input.language,
+                  provider: "Sarvam AI (saaras:v3)",
+                };
+              }
+            }
+          } catch (err) {
+            console.warn("[Sarvam STT] Falling back to Whisper:", err);
+          }
+        }
+
+        // 2. Fallback STT: Manus Whisper
         const { key } = await storagePutPrivate(
           `voice/dictation-${nanoid(8)}.${ext}`,
           buffer,
@@ -378,7 +441,7 @@ export const appRouter = router({
         if ("error" in res) {
           throw new Error(res.error);
         }
-        return { text: res.text, language: res.language };
+        return { text: res.text, language: res.language, provider: "Manus Whisper" };
       }),
   }),
 
@@ -392,7 +455,9 @@ export const appRouter = router({
           speak: z.boolean().default(true),
         })
       )
-      .mutation(async ({ input }) => {
+      .mutation(async ({ input, ctx }) => {
+        const clientIp = ctx.req?.ip || ctx.req?.headers?.["x-forwarded-for"]?.toString() || "local";
+        assertRateLimit(clientIp, "botsConverse", 30);
         const BOT_PROFILES = {
           aasha: {
             voice: "Aasha Studio",

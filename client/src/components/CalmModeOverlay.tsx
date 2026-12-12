@@ -115,6 +115,9 @@ export function CalmModeOverlay({ open, lang, onClose }: CalmModeOverlayProps) {
               src="/assets/bots/aasha-3d.png"
               alt="Aasha Calm Companion"
               className="w-11 h-11 sm:w-12 sm:h-12 object-contain shrink-0 drop-shadow"
+              onError={e => {
+                e.currentTarget.style.display = "none";
+              }}
             />
             <div className="min-w-0">
               <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700">

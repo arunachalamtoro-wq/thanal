@@ -1,7 +1,6 @@
-import { MapView } from "@/components/Map";
 import { KERALA_SUPPORT_CENTRES, Language, SupportCentre } from "@shared/sahachariData";
 import { ExternalLink, MapPin } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 interface KeralaSupportMapProps {
   lang: Language;
@@ -18,34 +17,11 @@ const CATEGORY_LABELS: Record<SupportCentre["category"], { en: string; ml: strin
 export function KeralaSupportMap({ lang }: KeralaSupportMapProps) {
   const [filter, setFilter] = useState<SupportCentre["category"] | "ALL">("ALL");
   const [selected, setSelected] = useState<SupportCentre>(KERALA_SUPPORT_CENTRES[3]);
-  const mapRef = useRef<google.maps.Map | null>(null);
-  const markersRef = useRef<google.maps.marker.AdvancedMarkerElement[]>([]);
 
   const filtered =
     filter === "ALL"
       ? KERALA_SUPPORT_CENTRES
       : KERALA_SUPPORT_CENTRES.filter(c => c.category === filter);
-
-  const renderMarkers = (map: google.maps.Map, list: SupportCentre[]) => {
-    markersRef.current.forEach(m => {
-      m.map = null;
-    });
-    markersRef.current = [];
-
-    if (!window.google?.maps?.marker?.AdvancedMarkerElement) return;
-    list.forEach(centre => {
-      const marker = new window.google!.maps.marker.AdvancedMarkerElement({
-        map,
-        position: { lat: centre.lat, lng: centre.lng },
-        title: centre.nameEn,
-      });
-      marker.addListener("click", () => {
-        setSelected(centre);
-        map.panTo({ lat: centre.lat, lng: centre.lng });
-      });
-      markersRef.current.push(marker);
-    });
-  };
 
   const handleFilterChange = (cat: SupportCentre["category"] | "ALL") => {
     setFilter(cat);
@@ -54,20 +30,10 @@ export function KeralaSupportMap({ lang }: KeralaSupportMapProps) {
         ? KERALA_SUPPORT_CENTRES
         : KERALA_SUPPORT_CENTRES.filter(c => c.category === cat);
     if (nextList[0]) setSelected(nextList[0]);
-    if (mapRef.current) {
-      renderMarkers(mapRef.current, nextList);
-      if (nextList[0]) {
-        mapRef.current.panTo({ lat: nextList[0].lat, lng: nextList[0].lng });
-      }
-    }
   };
 
   const focusCentre = (centre: SupportCentre) => {
     setSelected(centre);
-    if (mapRef.current) {
-      mapRef.current.panTo({ lat: centre.lat, lng: centre.lng });
-      mapRef.current.setZoom(13);
-    }
   };
 
   return (
@@ -96,15 +62,31 @@ export function KeralaSupportMap({ lang }: KeralaSupportMapProps) {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        <div className="lg:col-span-3 rounded-2xl overflow-hidden border border-[#DDD5C7] bg-white shadow-xs">
-          <MapView
-            className="h-[380px] sm:h-[420px]"
-            initialCenter={{ lat: 9.9936, lng: 76.335 }}
-            initialZoom={11}
-            onMapReady={map => {
-              mapRef.current = map;
-              renderMarkers(map, filtered);
-            }}
+        <div className="lg:col-span-3 rounded-2xl overflow-hidden border border-[#DDD5C7] bg-[#E6F0EC] shadow-xs flex flex-col">
+          <div className="px-4 py-2.5 bg-white border-b border-[#DDD5C7] flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#143D36] truncate">
+                {lang === "ml" ? selected.nameMl : selected.nameEn}
+              </p>
+              <p className="text-[11px] text-[#4C5F5A]">{selected.district} · {selected.lat.toFixed(4)}, {selected.lng.toFixed(4)}</p>
+            </div>
+            <a
+              href={`https://www.google.com/maps/dir/?api=1&destination=${selected.lat},${selected.lng}`}
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs font-bold text-[#1B5E53] hover:underline inline-flex items-center gap-1 shrink-0"
+            >
+              <span>{lang === "ml" ? "ഗൂഗിൾ മാപ്പിൽ തുറക്കാം" : "Open in Google Maps"}</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+          <iframe
+            key={selected.id}
+            title={selected.nameEn}
+            src={`https://www.openstreetmap.org/export/embed.html?bbox=${(selected.lng - 0.045).toFixed(4)}%2C${(selected.lat - 0.035).toFixed(4)}%2C${(selected.lng + 0.045).toFixed(4)}%2C${(selected.lat + 0.035).toFixed(4)}&layer=mapnik&marker=${selected.lat}%2C${selected.lng}`}
+            className="w-full h-[350px] sm:h-[380px] border-0 bg-[#E6F0EC]"
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
           />
         </div>
 
@@ -133,16 +115,16 @@ export function KeralaSupportMap({ lang }: KeralaSupportMapProps) {
                 </h4>
                 <p className="text-xs text-[#4C5F5A] mt-1">{centre.services}</p>
                 <div className="flex items-center justify-between mt-3 pt-2 border-t border-[#1B5E53]/10">
-                  <span className="text-xs text-[#4C5F5A] flex items-center gap-1 truncate">
-                    <MapPin className="w-3.5 h-3.5 shrink-0 text-[#1B5E53]" />
-                    {centre.address}
+                  <span className="text-xs text-[#4C5F5A] flex items-start gap-1.5 min-w-0 flex-1 break-words leading-snug">
+                    <MapPin className="w-3.5 h-3.5 shrink-0 text-[#1B5E53] mt-0.5" />
+                    <span>{centre.address}</span>
                   </span>
                   <a
                     href={`https://www.google.com/maps/dir/?api=1&destination=${centre.lat},${centre.lng}`}
                     target="_blank"
                     rel="noreferrer"
                     onClick={e => e.stopPropagation()}
-                    className="text-xs font-semibold text-[#1B5E53] hover:underline flex items-center gap-1 shrink-0 ml-2"
+                    className="text-xs font-semibold text-[#1B5E53] hover:underline flex items-center gap-1 shrink-0 ml-3"
                   >
                     <span>{lang === "ml" ? "വഴി" : "Directions"}</span>
                     <ExternalLink className="w-3 h-3" />

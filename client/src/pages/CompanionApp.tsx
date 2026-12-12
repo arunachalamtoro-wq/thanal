@@ -62,12 +62,13 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Link } from "wouter";
+import { Link, useSearch } from "wouter";
 
 type AppTab = "guide" | "bots" | "builder" | "care" | "map";
 
 export default function CompanionApp() {
   const [lang, setLang] = useState<Language>(() => loadPreferredLang());
+  const searchString = useSearch();
   const [tab, setTab] = useState<AppTab>(() => {
     if (typeof window !== "undefined") {
       const q = new URLSearchParams(window.location.search).get("tab");
@@ -75,6 +76,21 @@ export default function CompanionApp() {
     }
     return "guide";
   });
+
+  // Sync deep-link ?tab=... & ?routine=... query params whenever route search changes
+  useEffect(() => {
+    const params = new URLSearchParams(searchString);
+    const qTab = params.get("tab");
+    if (qTab === "builder" || qTab === "care" || qTab === "map" || qTab === "guide" || qTab === "bots") {
+      setTab(qTab);
+    }
+    const qRoutine = params.get("routine");
+    if (qRoutine) {
+      setSelectedSlug(qRoutine);
+      setStepIdx(0);
+      setCompleted(false);
+    }
+  }, [searchString]);
   const [calmOpen, setCalmOpen] = useState(false);
   const [sensoryOpen, setSensoryOpen] = useState(false);
   const [soundOn, setSoundOn] = useState(() => isSoundEnabled());
@@ -967,6 +983,32 @@ export default function CompanionApp() {
                     </p>
                   </div>
 
+                  {/* First -> Then (ആദ്യം -> പിന്നെ) Visual Mini-Board */}
+                  <div className="grid grid-cols-2 gap-2.5 rounded-2xl bg-slate-50/90 border border-slate-200/80 p-3 text-left">
+                    <div className="rounded-xl bg-white p-2.5 border border-blue-100">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#2563EB]">
+                        {lang === "ml" ? "ആദ്യം (First)" : "First · ആദ്യം"}
+                      </span>
+                      <p className="text-xs font-bold text-[#0F172A] mt-0.5 line-clamp-2">
+                        {lang === "ml" ? currentStep.titleMl : currentStep.titleEn}
+                      </p>
+                    </div>
+                    <div className="rounded-xl bg-white p-2.5 border border-emerald-100">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
+                        {lang === "ml" ? "പിന്നെ (Then)" : "Then · പിന്നെ"}
+                      </span>
+                      <p className="text-xs font-bold text-[#0F172A] mt-0.5 line-clamp-2">
+                        {activeRoutine.steps[stepIdx + 1]
+                          ? lang === "ml"
+                            ? activeRoutine.steps[stepIdx + 1].titleMl
+                            : activeRoutine.steps[stepIdx + 1].titleEn
+                          : lang === "ml"
+                            ? "ശാന്തമായി വിശ്രമിക്കാം ✓"
+                            : "Calm break & celebrate ✓"}
+                      </p>
+                    </div>
+                  </div>
+
                   {/* Oversized 60px Universal Design Pill Action Buttons */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                     <button
@@ -1534,7 +1576,9 @@ export default function CompanionApp() {
       </main>
 
       <ThanalFooter lang={lang} />
-      <FloatingBotCompanion lang={lang} onOpenCalmMode={() => setCalmOpen(true)} />
+      {tab !== "bots" && (
+        <FloatingBotCompanion lang={lang} onOpenCalmMode={() => setCalmOpen(true)} />
+      )}
       <CalmModeOverlay open={calmOpen} lang={lang} onClose={() => setCalmOpen(false)} />
     </div>
   );

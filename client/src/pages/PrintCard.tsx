@@ -20,7 +20,7 @@ export default function PrintCard() {
   });
 
   const routines = serverRoutines ?? loadLocalRoutines() ?? PRESET_ROUTINES;
-  const routine = routines.find(r => r.slug === slug) ?? routines[0] ?? PRESET_ROUTINES[0];
+  const routine = routines.find(r => r.slug === slug) ?? null;
   const passport = serverPassport ?? loadLocalPassport();
 
   const [archivedUrl, setArchivedUrl] = useState<string | null>(null);
@@ -33,6 +33,39 @@ export default function PrintCard() {
       toast.error("Could not archive right now — you can still print directly offline.");
     },
   });
+
+  if (!routine) {
+    return (
+      <div className="min-h-screen bg-[#FAF7F2] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white rounded-3xl border border-[#DDD5C7] p-8 text-center space-y-4 shadow-sm">
+          <p className="text-xs font-bold uppercase tracking-widest text-[#E05A3F]">
+            404 · Routine Not Found
+          </p>
+          <h1 className="text-2xl font-bold text-[#143D36]">
+            Printable Card Not Found
+          </h1>
+          <p className="text-sm text-[#4C5F5A]">
+            The routine slug <code className="px-1.5 py-0.5 rounded bg-slate-100">{slug}</code> does not exist. Choose a valid routine from Thanal before printing.
+          </p>
+          <Link
+            href="/app"
+            className="inline-flex items-center gap-2 min-h-12 px-5 rounded-xl bg-[#1B5E53] text-white font-semibold text-sm hover:bg-[#14473E]"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Open Thanal Companion App</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const isPlaceholderPhone =
+    !passport.emergencyContact ||
+    passport.emergencyContact.includes("98470 00000") ||
+    passport.emergencyContact.includes("00000");
+  const safeEmergencyContact = isPlaceholderPhone
+    ? "Write real caregiver phone before laminating: ________________________"
+    : passport.emergencyContact;
 
   const appUrl =
     typeof window !== "undefined"
@@ -109,7 +142,7 @@ export default function PrintCard() {
         <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-[#E6F0EC] pb-5 mb-6">
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-[#1B5E53]">
-              Sahachari · സഹചാരി — Printable A4 Visual Routine Strip
+              Thanal · തണൽ — Printable A4 Visual Routine Strip
             </p>
             <h1 className="text-2xl sm:text-3xl font-bold text-[#143D36] mt-1">
               {routine.nameMl}
@@ -172,7 +205,7 @@ export default function PrintCard() {
                 English: {passport.communicationStyleEn}
               </p>
               <p className="text-xs font-bold text-[#8A4329] pt-1">
-                Care Circle Contact: {passport.emergencyContact}
+                Care Circle Contact: {safeEmergencyContact}
               </p>
             </div>
             <div className="flex flex-col items-center justify-center bg-white rounded-xl p-3 border border-[#1B5E53]/20">

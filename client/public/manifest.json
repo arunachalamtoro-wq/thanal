@@ -1,0 +1,18 @@
+{
+  "name": "Thanal · തണൽ — Cognitive Transition & Care Companion",
+  "short_name": "Thanal · തണൽ",
+  "description": "Malayalam-first, offline-capable transition guide, 1-Tap Calm Mode, Smart Emergency QR Care Passport, and ₹5 printable A4 cards.",
+  "start_url": "/app",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#2563EB",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/assets/bots/aasha-3d.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

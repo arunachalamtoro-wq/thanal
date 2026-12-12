@@ -305,16 +305,16 @@ export default function Home() {
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-black">
             <a href="#crew" className="whitespace-nowrap hover:text-[#0F172A] transition-colors">
-              Calm Crew
+              {lang === "ml" ? "സഹായികൾ" : "Calm Crew"}
             </a>
             <a href="#features" className="whitespace-nowrap hover:text-[#0F172A] transition-colors">
-              How it works
+              {lang === "ml" ? "പ്രവർത്തനം" : "How it works"}
             </a>
             <a href="#evidence" className="whitespace-nowrap hover:text-[#0F172A] transition-colors">
-              Evidence
+              {lang === "ml" ? "തെളിവുകൾ" : "Evidence"}
             </a>
             <a href="#sustainability" className="whitespace-nowrap hover:text-[#0F172A] transition-colors">
-              Kerala BUDS
+              {lang === "ml" ? "കേരള ബഡ്സ്" : "Kerala BUDS"}
             </a>
           </nav>
 
