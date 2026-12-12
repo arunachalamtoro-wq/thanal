@@ -108,6 +108,7 @@ export default function CompanionApp() {
       window.innerWidth <= 1100
   );
   const [autoSpeak, setAutoSpeak] = useState(true);
+  const [autoFlow, setAutoFlow] = useState(false);
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
@@ -1634,4 +1635,3 @@ export default function CompanionApp() {
     </div>
   );
 }
-  const [autoFlow, setAutoFlow] = useState(false);
