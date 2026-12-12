@@ -15,6 +15,7 @@ import {
   ShieldAlert,
   Sparkles,
   Volume2,
+  WifiOff,
   X,
 } from "lucide-react";
 import { useRef, useState } from "react";
@@ -66,6 +67,13 @@ const ACCORDION_ITEMS = [
   },
 ];
 
+const CREW_BADGES = [
+  { name: "Aasha", roleEn: "1-Tap Calm Mode", roleMl: "ശാന്തമാകൂ മോഡ്", color: "bg-[#E05A3F]" },
+  { name: "Neela", roleEn: "Visual Step Guide", roleMl: "അടുത്ത പടി കാർഡ്", color: "bg-slate-400" },
+  { name: "Kutti", roleEn: "Malayalam Voice AI", roleMl: "മലയാളം ശബ്ദ AI", color: "bg-[#2563EB]" },
+  { name: "Thanal", roleEn: "WhatsApp + A4 Card", roleMl: "കെയർ + A4 കാർഡ്", color: "bg-emerald-500" },
+];
+
 export default function Home() {
   const [lang, setLang] = useState<Language>(() => loadPreferredLang());
   const [selectedRoutineIdx, setSelectedRoutineIdx] = useState(0);
@@ -74,6 +82,7 @@ export default function Home() {
   const [calmOpen, setCalmOpen] = useState(false);
   const [videoReady, setVideoReady] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const kineticWordRef = useRef<HTMLSpanElement>(null);
 
   const demoRoutine = PRESET_ROUTINES[selectedRoutineIdx] ?? PRESET_ROUTINES[0];
   const step = demoRoutine.steps[previewStep] ?? demoRoutine.steps[0];
@@ -81,20 +90,81 @@ export default function Home() {
   useGSAP(
     () => {
       if (prefersReducedMotion()) return;
+
+      // 1. Scroll progress bar along top edge
+      gsap.to(".scroll-progress-bar", {
+        scaleX: 1,
+        ease: "none",
+        scrollTrigger: {
+          trigger: rootRef.current,
+          start: "top top",
+          end: "bottom bottom",
+          scrub: 0.2,
+        },
+      });
+
+      // 2. Hero staggered entrance
       gsap.from(".hero-stagger", {
-        y: 22,
+        y: 24,
         opacity: 0,
-        duration: 0.78,
-        stagger: 0.08,
+        duration: 0.8,
+        stagger: 0.09,
         ease: "sahachariCalm",
         clearProps: "transform,opacity",
       });
 
+      // 3. GSAP TextPlugin dynamic kinetic headline phrase loop
+      const phrases =
+        lang === "ml"
+          ? ["ശാന്തമാക്കുന്ന തണൽ", "കൂടെ നിൽക്കുന്ന തണൽ", "സുരക്ഷിതമായ തണൽ"]
+          : ["Transitions Feel", "Calm Begins", "Care Connects"];
+
+      if (kineticWordRef.current) {
+        const tl = gsap.timeline({ repeat: -1, repeatDelay: 1.8 });
+        phrases.forEach((phrase, idx) => {
+          if (idx === 0) return;
+          tl.to(kineticWordRef.current, {
+            duration: 0.75,
+            text: { value: phrase, delimiter: "" },
+            ease: "power2.out",
+          }).to({}, { duration: 2.6 });
+        });
+        tl.to(kineticWordRef.current, {
+          duration: 0.75,
+          text: { value: phrases[0], delimiter: "" },
+          ease: "power2.out",
+        });
+      }
+
+      // 4. Subtle ScrollTrigger parallax on Hero Ghibli Meadow
+      gsap.to(".hero-meadow-parallax", {
+        yPercent: 10,
+        scale: 1.04,
+        ease: "none",
+        scrollTrigger: {
+          trigger: ".hero-meadow-wrap",
+          start: "top bottom",
+          end: "bottom top",
+          scrub: true,
+        },
+      });
+
+      // 5. Floating glass badges gentle sine drift
+      gsap.to(".glass-float", {
+        y: -8,
+        duration: 3.2,
+        repeat: -1,
+        yoyo: true,
+        stagger: 0.4,
+        ease: "sine.inOut",
+      });
+
+      // 6. ScrollTrigger section reveals + bento card stagger
       gsap.utils.toArray<HTMLElement>(".reveal-section").forEach(section => {
         gsap.from(section, {
-          y: 26,
+          y: 28,
           opacity: 0,
-          duration: 0.72,
+          duration: 0.75,
           ease: "sahachariCalm",
           clearProps: "transform,opacity",
           scrollTrigger: {
@@ -105,16 +175,21 @@ export default function Home() {
         });
       });
 
-      gsap.to(".crew-float", {
-        y: -6,
-        duration: 3.4,
-        repeat: -1,
-        yoyo: true,
-        stagger: 0.35,
-        ease: "sine.inOut",
+      gsap.from(".bento-card", {
+        y: 22,
+        opacity: 0,
+        duration: 0.65,
+        stagger: 0.1,
+        ease: "sahachariCalm",
+        clearProps: "transform,opacity",
+        scrollTrigger: {
+          trigger: ".bento-grid",
+          start: "top 84%",
+          once: true,
+        },
       });
     },
-    { scope: rootRef }
+    { scope: rootRef, dependencies: [lang], revertOnUpdate: true }
   );
 
   const toggleLang = () => {
@@ -125,31 +200,36 @@ export default function Home() {
 
   return (
     <div ref={rootRef} className="min-h-screen bg-white text-[#0F172A] overflow-x-hidden">
-      {/* Ultra-Clean Minimalist Header (AGENCE + MeetBlobs Style) */}
-      <header className="sticky top-0 z-40 bg-white/85 backdrop-blur-xl border-b border-slate-100">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <Link href="/" className="flex items-center gap-2.5 shrink-0">
+      {/* Top Scroll Progress Line */}
+      <div
+        className="scroll-progress-bar fixed top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-[#2563EB] via-[#10B981] to-[#38BDF8] origin-left scale-x-0 z-50 pointer-events-none"
+      />
+
+      {/* Frosted Glassmorphic Minimalist Header */}
+      <header className="sticky top-0 z-40 bg-white/75 backdrop-blur-2xl border-b border-slate-200/60">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-4">
+          <Link href="/" className="flex items-center gap-2 shrink-0">
             <img
               src={THANAL_LOGO}
               alt="Thanal logo"
               className="w-8 h-8 rounded-lg object-contain"
             />
-            <span className="font-display font-bold text-lg tracking-tight text-[#0F172A]">
+            <span className="font-display font-bold text-base sm:text-lg tracking-tight text-[#0F172A]">
               Thanal <span className="text-[#2563EB] font-semibold">· തണൽ</span>
             </span>
           </Link>
 
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
-            <a href="#crew" className="hover:text-[#0F172A] transition-colors">
+            <a href="#crew" className="whitespace-nowrap hover:text-[#0F172A] transition-colors">
               Calm Crew
             </a>
-            <a href="#features" className="hover:text-[#0F172A] transition-colors">
+            <a href="#features" className="whitespace-nowrap hover:text-[#0F172A] transition-colors">
               How it works
             </a>
-            <a href="#evidence" className="hover:text-[#0F172A] transition-colors">
+            <a href="#evidence" className="whitespace-nowrap hover:text-[#0F172A] transition-colors">
               Evidence
             </a>
-            <a href="#sustainability" className="hover:text-[#0F172A] transition-colors">
+            <a href="#sustainability" className="whitespace-nowrap hover:text-[#0F172A] transition-colors">
               Kerala BUDS
             </a>
           </nav>
@@ -158,14 +238,14 @@ export default function Home() {
             <button
               type="button"
               onClick={toggleLang}
-              className="h-9 px-3 rounded-full bg-slate-50 border border-slate-200/80 text-xs font-semibold text-slate-700 flex items-center gap-1.5 hover:bg-slate-100 transition-colors"
+              className="h-9 px-3 rounded-full bg-white/80 backdrop-blur-md border border-slate-200/80 text-xs font-semibold text-slate-700 flex items-center gap-1.5 hover:bg-slate-100 transition-colors"
             >
               <Languages className="w-3.5 h-3.5 text-[#2563EB]" />
               <span>{lang === "ml" ? "English" : "മലയാളം"}</span>
             </button>
             <Link
               href="/app"
-              className="h-9 px-4 rounded-full bg-[#111111] text-white font-semibold text-xs sm:text-sm inline-flex items-center gap-1.5 hover:bg-[#262626] transition-all"
+              className="h-9 px-4 rounded-full bg-[#111111] text-white font-semibold text-xs sm:text-sm inline-flex items-center gap-1.5 hover:bg-[#262626] transition-all shadow-sm"
             >
               <span>{lang === "ml" ? "തുടങ്ങാം" : "Get Started"}</span>
             </Link>
@@ -173,12 +253,16 @@ export default function Home() {
         </div>
       </header>
 
-      {/* HERO SECTION — Pure White Top Fading Into Sunlit Ghibli Kerala Meadow (download(5) + download(6)) */}
-      <section className="relative pt-12 sm:pt-16 pb-0 overflow-hidden bg-white">
+      {/* HERO SECTION — Pure White Top + Kinetic GSAP Headline + Frosted Glass Pills + Seedance 2.5 Meadow */}
+      <section className="relative pt-10 sm:pt-16 pb-0 overflow-hidden bg-white">
+        {/* Soft ambient sky/mint orbs behind hero text */}
+        <div className="thanal-orb pointer-events-none absolute -top-12 left-[12%] w-64 h-64 rounded-full bg-sky-200/30 blur-3xl" />
+        <div className="thanal-orb pointer-events-none absolute top-4 right-[10%] w-72 h-72 rounded-full bg-emerald-200/25 blur-3xl" />
+
         <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 text-center">
           {/* Frosted Pill Trust Badge */}
-          <div className="hero-stagger inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-100/90 border border-slate-200/70 text-xs font-semibold text-slate-700 mb-6">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+          <div className="hero-stagger thanal-glass inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold text-slate-700 mb-6">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             <span>
               {lang === "ml"
                 ? "കേരളത്തിലെ 293 ബഡ്സ് സ്കൂളുകൾക്കും കുടുംബങ്ങൾക്കും · RPwD Act 2016"
@@ -186,17 +270,27 @@ export default function Home() {
             </span>
           </div>
 
-          {/* Crisp 2-Line Centered Editorial Headline */}
-          <h1 className="hero-stagger text-4xl sm:text-6xl font-extrabold tracking-[-0.035em] text-[#0F172A] leading-[1.08]">
+          {/* Dynamic GSAP TextPlugin Kinetic Headline */}
+          <h1 className="hero-stagger text-4xl sm:text-6xl lg:text-[64px] font-extrabold tracking-[-0.035em] text-[#0F172A] leading-[1.1]">
             {lang === "ml" ? (
               <>
                 ഓരോ ദിവസത്തെ മാറ്റങ്ങളും
-                <span className="block text-[#2563EB] mt-1">ശാന്തമാക്കുന്ന തണൽ</span>
+                <span
+                  ref={kineticWordRef}
+                  className="block text-[#2563EB] mt-1.5 min-h-[1.2em]"
+                >
+                  ശാന്തമാക്കുന്ന തണൽ
+                </span>
               </>
             ) : (
               <>
                 Transform How Daily
-                <span className="block text-[#2563EB] mt-1">Transitions Feel</span>
+                <span
+                  ref={kineticWordRef}
+                  className="block text-[#2563EB] mt-1.5 min-h-[1.2em]"
+                >
+                  Transitions Feel
+                </span>
               </>
             )}
           </h1>
@@ -207,11 +301,11 @@ export default function Home() {
               : "Visual step guidance, 1-tap Calm Mode, Malayalam voice AI, WhatsApp care handoffs, and ₹5 printable A4 pocket cards—all in one calm place."}
           </p>
 
-          {/* Clean Obsidian Pill CTA + Calm Mode Secondary */}
+          {/* Clean Obsidian Pill CTA + Frosted Glass Secondary CTA */}
           <div className="hero-stagger mt-7 flex flex-wrap items-center justify-center gap-3">
             <Link
               href="/app"
-              className="h-12 px-7 rounded-full bg-[#111111] text-white font-semibold text-sm sm:text-base inline-flex items-center gap-2 hover:bg-[#262626] shadow-md shadow-slate-900/10 transition-all active:scale-[0.98]"
+              className="h-12 px-7 rounded-full bg-[#111111] text-white font-semibold text-sm sm:text-base inline-flex items-center gap-2 hover:bg-[#262626] shadow-lg shadow-slate-900/15 transition-all active:scale-[0.98]"
             >
               <span>{lang === "ml" ? "തണൽ ആപ്പ് തുറക്കാം" : "Try Thanal Live — Free"}</span>
               <ArrowRight className="w-4 h-4" />
@@ -219,7 +313,7 @@ export default function Home() {
             <button
               type="button"
               onClick={() => setCalmOpen(true)}
-              className="h-12 px-6 rounded-full bg-white/90 backdrop-blur-md border border-slate-200 text-[#0F172A] font-semibold text-sm sm:text-base inline-flex items-center gap-2 hover:bg-slate-50 transition-all active:scale-[0.98]"
+              className="thanal-glass h-12 px-6 rounded-full text-[#0F172A] font-semibold text-sm sm:text-base inline-flex items-center gap-2 hover:bg-white transition-all active:scale-[0.98]"
             >
               <ShieldAlert className="w-4 h-4 text-[#E05A3F]" />
               <span>{lang === "ml" ? "ശാന്തമാകൂ (Calm Mode)" : "1-Tap Calm Mode"}</span>
@@ -227,39 +321,59 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Full-Bleed Painterly Kerala Shade-Tree Sky + Seedance 2.5 Ambient Loop */}
-        <div className="relative -mt-6 sm:-mt-12 w-full max-w-7xl mx-auto">
-          <div className="relative w-full aspect-[16/8.2] sm:aspect-[16/7.2] overflow-hidden">
-            {/* Base gpt-image-2.5 Ghibli sky illustration */}
-            <img
-              src={HERO_SKY_IMAGE}
-              alt="Sunlit Kerala green hills, lone shade tree, and serene pastel clouds"
-              className="w-full h-full object-cover object-bottom"
-            />
-            {/* Seamless Seedance 2.5 looping meadow video layered gently when available */}
-            <video
-              autoPlay
-              loop
-              muted
-              playsInline
-              onCanPlay={() => setVideoReady(true)}
-              className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-1000 pointer-events-none ${
-                videoReady ? "opacity-90" : "opacity-0"
-              }`}
-            >
-              <source src="/assets/thanal-meadow-loop.mp4" type="video/mp4" />
-            </video>
-            {/* Top pure-white seamless mist fade matching download(5).jpg */}
+        {/* Full-Bleed Responsive Ghibli Meadow + Seedance 2.5 Loop + Floating Glassmorphism Pills */}
+        <div className="hero-meadow-wrap relative -mt-4 sm:-mt-12 w-full max-w-[1440px] mx-auto">
+          <div className="relative w-full min-h-[270px] sm:min-h-[380px] aspect-[16/10] sm:aspect-[16/7.2] overflow-hidden">
+            <div className="hero-meadow-parallax absolute inset-0 w-full h-full">
+              <img
+                src={HERO_SKY_IMAGE}
+                alt="Sunlit Kerala green hills, lone shade tree, and serene pastel clouds"
+                className="w-full h-full object-cover object-bottom"
+              />
+              <video
+                autoPlay
+                loop
+                muted
+                playsInline
+                onCanPlay={() => setVideoReady(true)}
+                className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-1000 pointer-events-none ${
+                  videoReady ? "opacity-90" : "opacity-0"
+                }`}
+              >
+                <source src="/assets/thanal-meadow-loop.mp4" type="video/mp4" />
+              </video>
+            </div>
+
+            {/* Seamless Top Pure-White Mist Fade */}
             <div
-              className="absolute inset-x-0 top-0 h-[48%] pointer-events-none"
+              className="absolute inset-x-0 top-0 h-[46%] pointer-events-none"
               style={{
                 background:
                   "linear-gradient(to bottom, #FFFFFF 0%, rgba(255,255,255,0.92) 32%, rgba(255,255,255,0.4) 68%, transparent 100%)",
               }}
             />
-            {/* Bottom soft white fade into next pure-white section */}
+
+            {/* Floating Frosted Glassmorphism Horizon Pills */}
+            <div className="absolute inset-x-0 bottom-7 sm:bottom-10 z-20 px-4">
+              <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-center gap-2.5 sm:gap-4">
+                <div className="glass-float thanal-glass rounded-full px-4 py-2 text-xs font-semibold text-slate-800 inline-flex items-center gap-2">
+                  <Mic className="w-3.5 h-3.5 text-[#2563EB]" />
+                  <span>{lang === "ml" ? "മലയാളം + Manglish Voice AI" : "Malayalam Voice AI"}</span>
+                </div>
+                <div className="glass-float thanal-glass rounded-full px-4 py-2 text-xs font-semibold text-slate-800 inline-flex items-center gap-2">
+                  <WifiOff className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>{lang === "ml" ? "ഇന്റർനെറ്റ് ഇല്ലാതെയും പ്രവർത്തിക്കും" : "100% Offline Ready"}</span>
+                </div>
+                <div className="glass-float thanal-glass rounded-full px-4 py-2 text-xs font-semibold text-slate-800 inline-flex items-center gap-2">
+                  <Printer className="w-3.5 h-3.5 text-[#E05A3F]" />
+                  <span>{lang === "ml" ? "₹5 A4 QR പോക്കറ്റ് കാർഡ്" : "₹5 A4 QR Pocket Card"}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Soft Bottom White Fade */}
             <div
-              className="absolute inset-x-0 bottom-0 h-20 pointer-events-none"
+              className="absolute inset-x-0 bottom-0 h-16 pointer-events-none"
               style={{
                 background:
                   "linear-gradient(to top, #FFFFFF 0%, rgba(255,255,255,0.5) 55%, transparent 100%)",
@@ -269,7 +383,7 @@ export default function Home() {
         </div>
       </section>
 
-      {/* SECTION 2: MEET YOUR CALM CREW (MeetBlobs.jpg Tribute — Pure White Studio + Tactile 3D Clay Friends) */}
+      {/* SECTION 2: MEET YOUR CALM CREW (Responsive 3D Clay Stage + Glassmorphic Crew Tags) */}
       <section id="crew" className="reveal-section bg-white pt-10 pb-16 sm:py-20">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 text-center">
           <h2 className="text-3xl sm:text-5xl font-extrabold tracking-[-0.03em] text-[#0F172A] leading-tight">
@@ -291,46 +405,36 @@ export default function Home() {
               : "Four sensory-safe companions working together for neurodivergent individuals (ages 5–45), mothers, and BUDS teachers."}
           </p>
 
-          {/* 3D Clay Companion Crew Stage + Floating Frosted Labels */}
-          <div className="relative max-w-4xl mx-auto mt-10">
-            <div className="hidden sm:flex justify-between px-4 mb-2 pointer-events-none">
-              <div className="crew-float bg-white/95 thanal-card-shadow border border-slate-100 rounded-2xl px-3.5 py-2 text-left">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-[#0F172A]">
-                  <span className="w-2 h-2 rounded-full bg-[#E05A3F]" /> Aasha
+          {/* Responsive 3D Clay Companion Crew Stage + Glass Tags (Works on Mobile, Tablet & Desktop) */}
+          <div className="relative max-w-4xl mx-auto mt-8 sm:mt-10">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-4 mb-4">
+              {CREW_BADGES.map(b => (
+                <div
+                  key={b.name}
+                  className="glass-float thanal-glass rounded-2xl px-3.5 py-2.5 text-left"
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#0F172A]">
+                    <span className={`w-2 h-2 rounded-full ${b.color}`} />
+                    <span>{b.name}</span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    {lang === "ml" ? b.roleMl : b.roleEn}
+                  </div>
                 </div>
-                <div className="text-[11px] text-slate-500">1-Tap Calm Mode</div>
-              </div>
-              <div className="crew-float bg-white/95 thanal-card-shadow border border-slate-100 rounded-2xl px-3.5 py-2 text-left">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-[#0F172A]">
-                  <span className="w-2 h-2 rounded-full bg-slate-400" /> Neela
-                </div>
-                <div className="text-[11px] text-slate-500">Visual Step Guide</div>
-              </div>
-              <div className="crew-float bg-white/95 thanal-card-shadow border border-slate-100 rounded-2xl px-3.5 py-2 text-left">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-[#0F172A]">
-                  <span className="w-2 h-2 rounded-full bg-[#2563EB]" /> Kutti
-                </div>
-                <div className="text-[11px] text-slate-500">Malayalam Voice AI</div>
-              </div>
-              <div className="crew-float bg-white/95 thanal-card-shadow border border-slate-100 rounded-2xl px-3.5 py-2 text-left">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-[#0F172A]">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" /> Thanal
-                </div>
-                <div className="text-[11px] text-slate-500">WhatsApp + A4 Card</div>
-              </div>
+              ))}
             </div>
 
             <div className="rounded-3xl overflow-hidden bg-white">
               <img
                 src={CALM_CREW_IMAGE}
                 alt="Four tactile 3D clay Thanal companion characters on a clean white stage"
-                className="w-full max-h-[430px] object-contain mx-auto"
+                className="w-full h-auto max-h-[430px] object-contain mx-auto"
               />
             </div>
           </div>
 
-          {/* 3-Column Numbered Hairline Strip (MeetBlobs.jpg signature footer strip) */}
-          <div className="mt-10 pt-8 border-t border-slate-100 grid grid-cols-1 md:grid-cols-3 gap-6 text-left">
+          {/* 3-Column Numbered Hairline Strip */}
+          <div className="mt-10 pt-8 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-5 text-left">
             {[
               {
                 num: "01",
@@ -363,7 +467,7 @@ export default function Home() {
               <Link
                 key={item.num}
                 href={item.href}
-                className="group p-4 rounded-2xl hover:bg-slate-50/80 transition-colors flex items-start justify-between gap-4"
+                className="group p-4 rounded-2xl hover:bg-slate-50/90 transition-colors flex items-start justify-between gap-4"
               >
                 <div>
                   <span className="text-[11px] font-bold text-slate-400 tracking-wider">
@@ -381,13 +485,13 @@ export default function Home() {
         </div>
       </section>
 
-      {/* SECTION 3: MINDLY-STYLE PASTEL AURA + FANNED INTERACTIVE CARDS + 2x2 BENTO GRID */}
+      {/* SECTION 3: MINDLY-STYLE PASTEL AURA + FANNED GLASS CARDS + 2x2 GLASS BENTO GRID */}
       <section
         id="features"
         className="reveal-section relative py-16 sm:py-24 border-y border-slate-100"
         style={{
           background:
-            "radial-gradient(ellipse at 18% 20%, rgba(219, 234, 254, 0.55) 0%, transparent 55%), radial-gradient(ellipse at 82% 25%, rgba(237, 233, 254, 0.55) 0%, transparent 55%), radial-gradient(ellipse at 50% 90%, rgba(209, 250, 229, 0.45) 0%, #FFFFFF 65%)",
+            "radial-gradient(ellipse at 18% 20%, rgba(191, 219, 254, 0.55) 0%, transparent 55%), radial-gradient(ellipse at 82% 25%, rgba(221, 214, 254, 0.55) 0%, transparent 55%), radial-gradient(ellipse at 50% 90%, rgba(167, 243, 208, 0.45) 0%, #FFFFFF 65%)",
         }}
       >
         <div className="max-w-5xl mx-auto px-4 sm:px-6">
@@ -404,7 +508,7 @@ export default function Home() {
             </p>
           </div>
 
-          {/* Fanned 3-Card Interactive Selector (Mindly Signature) */}
+          {/* Fanned 3-Card Interactive Frosted Glass Selector */}
           <div className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-4 max-w-4xl mx-auto items-center">
             {PRESET_ROUTINES.slice(0, 3).map((r, idx) => {
               const active = idx === selectedRoutineIdx;
@@ -422,10 +526,10 @@ export default function Home() {
                     setSelectedRoutineIdx(idx);
                     setPreviewStep(0);
                   }}
-                  className={`text-left p-5 rounded-3xl bg-white/95 backdrop-blur-md border transition-all duration-300 ${tilt} ${
+                  className={`text-left p-5 rounded-3xl thanal-glass-strong transition-all duration-300 ${tilt} ${
                     active
-                      ? "border-[#2563EB] ring-4 ring-[#2563EB]/10 thanal-card-shadow scale-[1.02]"
-                      : "border-slate-200/70 hover:border-slate-300 shadow-xs opacity-90 hover:opacity-100"
+                      ? "border-[#2563EB] ring-4 ring-[#2563EB]/15 scale-[1.03]"
+                      : "hover:scale-[1.01] opacity-90 hover:opacity-100"
                   }`}
                 >
                   <div className="flex items-center justify-between mb-3">
@@ -443,7 +547,7 @@ export default function Home() {
             })}
           </div>
 
-          {/* 2x2 Soft Bento Grid (Mindly-Style) */}
+          {/* 2x2 Frosted Glass Bento Grid */}
           <div className="mt-16">
             <div className="text-center mb-8">
               <h3 className="font-editorial text-3xl sm:text-4xl text-[#0F172A]">
@@ -454,8 +558,8 @@ export default function Home() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="bg-white/95 rounded-3xl border border-slate-100 p-7 thanal-card-shadow">
+            <div className="bento-grid grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="bento-card thanal-glass-strong rounded-3xl p-7 hover:-translate-y-1 transition-transform duration-300">
                 <div className="w-11 h-11 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center mb-4">
                   <Mic className="w-5 h-5" />
                 </div>
@@ -465,7 +569,7 @@ export default function Home() {
                 </p>
               </div>
 
-              <div className="bg-white/95 rounded-3xl border border-slate-100 p-7 thanal-card-shadow">
+              <div className="bento-card thanal-glass-strong rounded-3xl p-7 hover:-translate-y-1 transition-transform duration-300">
                 <div className="w-11 h-11 rounded-2xl bg-orange-50 text-[#E05A3F] flex items-center justify-center mb-4">
                   <ShieldAlert className="w-5 h-5" />
                 </div>
@@ -475,7 +579,7 @@ export default function Home() {
                 </p>
               </div>
 
-              <div className="bg-white/95 rounded-3xl border border-slate-100 p-7 thanal-card-shadow">
+              <div className="bento-card thanal-glass-strong rounded-3xl p-7 hover:-translate-y-1 transition-transform duration-300">
                 <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-4">
                   <HeartHandshake className="w-5 h-5" />
                 </div>
@@ -485,7 +589,7 @@ export default function Home() {
                 </p>
               </div>
 
-              <div className="bg-white/95 rounded-3xl border border-slate-100 p-7 thanal-card-shadow">
+              <div className="bento-card thanal-glass-strong rounded-3xl p-7 hover:-translate-y-1 transition-transform duration-300">
                 <div className="w-11 h-11 rounded-2xl bg-violet-50 text-violet-600 flex items-center justify-center mb-4">
                   <Printer className="w-5 h-5" />
                 </div>
@@ -521,7 +625,7 @@ export default function Home() {
                       key={item.id}
                       className={`rounded-2xl border transition-all ${
                         isOpen
-                          ? "bg-white border-slate-200 thanal-card-shadow"
+                          ? "thanal-glass-strong border-slate-200"
                           : "bg-slate-50/70 border-slate-100 hover:bg-slate-50"
                       }`}
                     >
@@ -553,7 +657,7 @@ export default function Home() {
             {/* Interactive Phone Mockup Preview */}
             <div className="lg:col-span-6 flex justify-center">
               <div className="w-full max-w-[330px] rounded-[42px] bg-[#0F172A] p-3 shadow-2xl shadow-slate-900/15">
-                <div className="rounded-[32px] bg-white overflow-hidden p-5 space-y-4">
+                <div className="rounded-[32px] bg-gradient-to-b from-sky-50/50 to-white overflow-hidden p-5 space-y-4">
                   <div className="w-20 h-1.5 rounded-full bg-slate-200 mx-auto" />
                   <div className="flex items-center justify-between text-[11px] font-bold text-[#2563EB]">
                     <span>
@@ -572,14 +676,14 @@ export default function Home() {
                   </div>
 
                   <div className="text-center py-3 space-y-2.5">
-                    <div className="w-16 h-16 rounded-2xl bg-blue-50 text-[#2563EB] mx-auto flex items-center justify-center">
+                    <div className="w-16 h-16 rounded-2xl bg-white thanal-card-shadow text-[#2563EB] mx-auto flex items-center justify-center">
                       <StepIcon icon={step.icon} className="w-8 h-8" />
                     </div>
                     <h3 className="font-bold text-lg text-[#0F172A] leading-snug">
                       {step.titleMl}
                     </h3>
                     <p className="text-xs font-medium text-slate-500">{step.titleEn}</p>
-                    <div className="rounded-xl bg-amber-50/80 border border-amber-100 px-3 py-2 text-[11px] font-medium text-amber-900">
+                    <div className="rounded-xl bg-amber-50/90 border border-amber-100 px-3 py-2 text-[11px] font-medium text-amber-900">
                       {lang === "ml" ? step.transitionWarningMl : step.transitionWarningEn}
                     </div>
                   </div>
@@ -615,7 +719,7 @@ export default function Home() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              <blockquote className="bg-white rounded-3xl border border-slate-100 p-6 thanal-card-shadow flex flex-col justify-between gap-4">
+              <blockquote className="thanal-glass-strong rounded-3xl p-6 flex flex-col justify-between gap-4">
                 <p className="text-sm text-slate-700 leading-relaxed">
                   "All I used to do was shout on my wife or mother when we were not able to get any
                   idea what my child needed… At times my wife used to cry, and everything was upside
@@ -626,7 +730,7 @@ export default function Home() {
                 </footer>
               </blockquote>
 
-              <blockquote className="bg-white rounded-3xl border border-slate-100 p-6 thanal-card-shadow flex flex-col justify-between gap-4">
+              <blockquote className="thanal-glass-strong rounded-3xl p-6 flex flex-col justify-between gap-4">
                 <p className="text-sm text-slate-700 leading-relaxed">
                   "Some parents might be old and there will be only mothers at home… It is difficult
                   to bring the child on a bus and all, you know right?"
@@ -636,7 +740,7 @@ export default function Home() {
                 </footer>
               </blockquote>
 
-              <blockquote className="bg-white rounded-3xl border border-slate-100 p-6 thanal-card-shadow flex flex-col justify-between gap-4">
+              <blockquote className="thanal-glass-strong rounded-3xl p-6 flex flex-col justify-between gap-4">
                 <p className="text-sm text-slate-700 leading-relaxed">
                   "Sometimes when talking to people, my brain doesn't fully process or understand
                   everything immediately… People get frustrated because they think I struggle."
@@ -649,7 +753,7 @@ export default function Home() {
           </div>
 
           {/* Clean Competitor Matrix */}
-          <div className="bg-white rounded-3xl border border-slate-100 p-6 sm:p-8 thanal-card-shadow overflow-x-auto">
+          <div className="thanal-glass-strong rounded-3xl p-6 sm:p-8 overflow-x-auto">
             <h3 className="font-bold text-xl text-[#0F172A] mb-5">
               Why TechX CogniCraft needs Thanal
             </h3>
@@ -689,7 +793,7 @@ export default function Home() {
                   <td className="py-3.5"><X className="w-4 h-4 text-rose-400" /></td>
                   <td className="py-3.5"><X className="w-4 h-4 text-rose-400" /></td>
                 </tr>
-                <tr className="bg-blue-50/60">
+                <tr className="bg-blue-50/70">
                   <td className="py-4 pl-3 font-bold text-[#0F172A] rounded-l-xl">Thanal (തണൽ)</td>
                   <td className="py-4 font-bold text-[#2563EB]">₹0 for families</td>
                   <td className="py-4"><Check className="w-5 h-5 text-emerald-600" /></td>

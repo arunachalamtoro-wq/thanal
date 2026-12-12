@@ -71,7 +71,6 @@ export default function CompanionApp() {
 
   const stepCardRef = useRef<HTMLDivElement>(null);
 
-  // Local-first state synced with MySQL backend
   const [routines, setRoutines] = useState<RoutineItem[]>(() => loadLocalRoutines());
   const [selectedSlug, setSelectedSlug] = useState<string>(() => {
     if (typeof window !== "undefined") {
@@ -83,11 +82,9 @@ export default function CompanionApp() {
   const [stepIdx, setStepIdx] = useState(0);
   const [completed, setCompleted] = useState(false);
 
-  // AI Routine Builder state
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiContext, setAiContext] = useState<RoutineContext>("transit");
 
-  // Care Circle state
   const [logs, setLogs] = useState<TriggerLogItem[]>(() => loadLocalLogs());
   const [passport, setPassport] = useState<CarePassportData>(() => loadLocalPassport());
   const [triggerChoice, setTriggerChoice] = useState(TRIGGER_OPTIONS[0].en);
@@ -97,7 +94,6 @@ export default function CompanionApp() {
   const [logNote, setLogNote] = useState("");
   const [effectiveness] = useState<1 | 2 | 3>(3);
 
-  // Server queries
   const utils = trpc.useUtils();
   const routinesQuery = trpc.routines.list.useQuery(undefined, { retry: 1 });
   const logsQuery = trpc.care.listLogs.useQuery(undefined, { retry: 1 });
@@ -155,20 +151,26 @@ export default function CompanionApp() {
 
   const currentStep = activeRoutine?.steps[stepIdx];
 
-  // Sensory-safe GSAP transition on step change
+  // Sensory-safe GSAP transition on step / tab change
   useGSAP(
     () => {
       if (!stepCardRef.current || reducedMotion || prefersReducedMotion()) return;
       gsap.fromTo(
         stepCardRef.current,
-        { opacity: 0.35, y: 12 },
-        { opacity: 1, y: 0, duration: 0.42, ease: "sahachariCalm", clearProps: "transform,opacity" }
+        { opacity: 0.25, y: 16, scale: 0.985 },
+        {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          duration: 0.45,
+          ease: "sahachariCalm",
+          clearProps: "transform,opacity",
+        }
       );
     },
     { dependencies: [stepIdx, selectedSlug, completed, tab] }
   );
 
-  // Switch / Keyboard accessibility (Universal Design Principle 2)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -350,34 +352,39 @@ export default function CompanionApp() {
 
   return (
     <div
-      className={`min-h-screen bg-background text-foreground flex flex-col ${
+      className={`relative min-h-screen text-[#0F172A] flex flex-col overflow-x-hidden ${
         reducedMotion ? "sahachari-reduced-motion" : ""
       } ${highContrast ? "sahachari-high-contrast" : ""} ${
         largeText ? "sahachari-large-text" : ""
       }`}
+      style={{
+        background: highContrast
+          ? "#FFFFFF"
+          : "radial-gradient(ellipse at 12% 8%, rgba(191, 219, 254, 0.45) 0%, transparent 48%), radial-gradient(ellipse at 88% 14%, rgba(221, 214, 254, 0.45) 0%, transparent 48%), radial-gradient(ellipse at 50% 92%, rgba(167, 243, 208, 0.35) 0%, #FFFFFF 60%)",
+      }}
     >
-      {/* Top Companion Bar */}
-      <header className="sticky top-0 z-30 bg-background/95 backdrop-blur-md border-b border-border">
+      {/* Frosted Glass Companion Top Bar */}
+      <header className="sticky top-0 z-30 bg-white/75 backdrop-blur-2xl border-b border-slate-200/70">
         <div className="max-w-5xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
           <Link href="/" className="flex items-center gap-2.5">
             <img
               src="/manus-storage/public/async-images/VRku7a1Rkq5Wn1Y9YT2Pe8/image-3.webp"
               alt="Thanal"
-              className="w-9 h-9 rounded-xl object-contain"
+              className="w-8 h-8 rounded-lg object-contain"
             />
             <div>
-              <div className="font-display font-bold text-lg leading-none text-[#0F172A]">
+              <div className="font-display font-bold text-base sm:text-lg leading-none text-[#0F172A]">
                 Thanal <span className="text-[#2563EB]">· തണൽ</span>
               </div>
-              <div className="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
+              <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
                 {isOnline ? (
                   <>
-                    <Wifi className="w-3 h-3 text-[#1B5E53]" />
+                    <Wifi className="w-3 h-3 text-emerald-600" />
                     <span>{lang === "ml" ? "ഓൺലൈൻ + ഓഫ്‌ലൈൻ തയ്യാർ" : "Synced · Offline Ready"}</span>
                   </>
                 ) : (
                   <>
-                    <WifiOff className="w-3 h-3 text-[#C75B39]" />
+                    <WifiOff className="w-3 h-3 text-[#E05A3F]" />
                     <span>{lang === "ml" ? "ഓഫ്‌ലൈൻ മോഡ്" : "Offline Mode Active"}</span>
                   </>
                 )}
@@ -390,13 +397,13 @@ export default function CompanionApp() {
               type="button"
               onClick={() => setSensoryOpen(s => !s)}
               aria-expanded={sensoryOpen}
-              className={`min-h-10 px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+              className={`min-h-10 px-3 rounded-full border text-xs font-semibold flex items-center gap-1.5 transition-colors ${
                 sensoryOpen
-                  ? "bg-[#E6F0EC] border-[#1B5E53] text-[#143D36]"
-                  : "bg-white border-border text-[#143D36] hover:bg-[#E6F0EC]"
+                  ? "bg-blue-50 border-[#2563EB] text-[#2563EB]"
+                  : "bg-white/80 border-slate-200 text-slate-700 hover:bg-slate-50"
               }`}
             >
-              <SlidersHorizontal className="w-4 h-4 text-[#1B5E53]" />
+              <SlidersHorizontal className="w-4 h-4 text-[#2563EB]" />
               <span className="hidden sm:inline">
                 {lang === "ml" ? "സെൻസറി ക്രമീകരണം" : "Sensory Comfort"}
               </span>
@@ -405,16 +412,16 @@ export default function CompanionApp() {
             <button
               type="button"
               onClick={toggleLang}
-              className="min-h-10 px-3 rounded-xl bg-white border border-border text-sm font-semibold text-[#143D36] flex items-center gap-1.5 hover:bg-[#E6F0EC]"
+              className="min-h-10 px-3 rounded-full bg-white/80 border border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 flex items-center gap-1.5 hover:bg-slate-50"
             >
-              <Languages className="w-4 h-4 text-[#1B5E53]" />
+              <Languages className="w-4 h-4 text-[#2563EB]" />
               <span>{lang === "ml" ? "English" : "മലയാളം"}</span>
             </button>
 
             <button
               type="button"
               onClick={() => setCalmOpen(true)}
-              className="min-h-10 px-4 rounded-xl bg-[#C75B39] text-white font-bold text-sm flex items-center gap-1.5 hover:bg-[#A94A2C] shadow-xs"
+              className="min-h-10 px-4 rounded-full bg-[#E05A3F] text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 hover:bg-[#C94B32] shadow-sm"
             >
               <ShieldAlert className="w-4 h-4" />
               <span>{lang === "ml" ? "ശാന്തമാകൂ" : "Calm Mode"}</span>
@@ -424,11 +431,11 @@ export default function CompanionApp() {
 
         {/* Live Universal Design Sensory Preferences Bar */}
         {sensoryOpen && (
-          <div className="bg-[#E6F0EC] border-t border-[#1B5E53]/20">
+          <div className="bg-blue-50/80 backdrop-blur-md border-t border-blue-100">
             <div className="max-w-5xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-bold text-[#143D36] mr-1">
-                  RPwD Universal Design Controls:
+                <span className="font-bold text-[#0F172A] mr-1">
+                  RPwD Universal Design:
                 </span>
                 {[
                   {
@@ -458,23 +465,23 @@ export default function CompanionApp() {
                     onClick={ctrl.toggle}
                     className={`min-h-8 px-3 rounded-full font-semibold border transition-colors ${
                       ctrl.active
-                        ? "bg-[#1B5E53] text-white border-[#1B5E53]"
-                        : "bg-white text-[#143D36] border-[#1B5E53]/25"
+                        ? "bg-[#111111] text-white border-[#111111]"
+                        : "bg-white text-slate-700 border-slate-200"
                     }`}
                   >
                     {ctrl.label}: {ctrl.active ? "ON" : "OFF"}
                   </button>
                 ))}
               </div>
-              <span className="text-[11px] text-[#143D36] flex items-center gap-1 font-medium">
-                <Keyboard className="w-3.5 h-3.5" />
+              <span className="text-[11px] text-slate-600 flex items-center gap-1 font-medium">
+                <Keyboard className="w-3.5 h-3.5 text-[#2563EB]" />
                 Keys: ← / → Step · V Voice · C Calm
               </span>
             </div>
           </div>
         )}
 
-        {/* Navigation Tabs */}
+        {/* Frosted Pill Navigation Tabs */}
         <nav className="max-w-5xl mx-auto px-4 py-2 flex gap-2 overflow-x-auto">
           {[
             { id: "guide" as const, icon: HomeIcon, ml: "അടുത്ത പടി", en: "Transition Guide" },
@@ -489,10 +496,10 @@ export default function CompanionApp() {
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`min-h-10 px-4 rounded-xl text-sm font-semibold flex items-center gap-2 shrink-0 transition-colors ${
+                className={`min-h-10 px-4 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 shrink-0 transition-all ${
                   active
-                    ? "bg-[#1B5E53] text-white"
-                    : "bg-white text-foreground border border-border hover:bg-[#E6F0EC]"
+                    ? "bg-[#111111] text-white shadow-sm"
+                    : "bg-white/80 text-slate-600 border border-slate-200/80 hover:bg-white hover:text-[#0F172A]"
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -504,19 +511,18 @@ export default function CompanionApp() {
       </header>
 
       {/* Main Content */}
-      <main className="max-w-5xl w-full mx-auto px-4 py-5 flex-1">
+      <main className="max-w-5xl w-full mx-auto px-4 py-5 sm:py-7 flex-1">
         {/* TAB 1: NEXT-STEP VISUAL + VOICE TRANSITION GUIDE */}
         {tab === "guide" && activeRoutine && (
-          <div className="space-y-4">
-            {/* Scenario Selector */}
+          <div className="space-y-5">
             <div>
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              <div className="flex items-center justify-between gap-2 mb-2.5">
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                   {lang === "ml" ? "ഒരു സാഹചര്യം തിരഞ്ഞെടുക്കാം" : "Choose a Kerala Scenario"}
                 </p>
                 <Link
                   href={`/print/${activeRoutine.slug}`}
-                  className="text-xs font-bold text-[#1B5E53] inline-flex items-center gap-1 hover:underline"
+                  className="text-xs font-bold text-[#2563EB] inline-flex items-center gap-1 hover:underline"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>{lang === "ml" ? "A4 കാർഡ് പ്രിന്റ്" : "Print A4 Card"}</span>
@@ -529,10 +535,10 @@ export default function CompanionApp() {
                   return (
                     <div
                       key={r.slug}
-                      className={`inline-flex items-center rounded-2xl border-2 shrink-0 transition-all ${
+                      className={`inline-flex items-center rounded-full border shrink-0 transition-all ${
                         selected
-                          ? "bg-[#E6F0EC] border-[#1B5E53] text-[#143D36]"
-                          : "bg-white border-border text-muted-foreground hover:border-[#1B5E53]/40"
+                          ? "bg-[#2563EB] border-[#2563EB] text-white shadow-sm"
+                          : "thanal-glass text-slate-700 hover:bg-white"
                       }`}
                     >
                       <button
@@ -542,7 +548,7 @@ export default function CompanionApp() {
                           setStepIdx(0);
                           setCompleted(false);
                         }}
-                        className="min-h-11 px-4 text-sm font-semibold"
+                        className="min-h-10 px-4 text-xs sm:text-sm font-semibold"
                       >
                         {lang === "ml" ? r.nameMl : r.nameEn}
                       </button>
@@ -551,7 +557,9 @@ export default function CompanionApp() {
                           type="button"
                           title="Delete custom routine"
                           onClick={() => deleteRoutineMutation.mutate({ slug: r.slug })}
-                          className="pr-3 pl-1 text-[#B43D2C] hover:opacity-75"
+                          className={`pr-3 pl-1 hover:opacity-75 ${
+                            selected ? "text-white/90" : "text-rose-500"
+                          }`}
                           aria-label={`Delete ${r.nameEn}`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -563,27 +571,27 @@ export default function CompanionApp() {
               </div>
             </div>
 
-            {/* Single-Step Tactile Card — Sized cleanly above the fold */}
+            {/* Frosted Glass Single-Step Tactile Card */}
             <div
               ref={stepCardRef}
-              className="bg-white rounded-3xl border-2 border-border p-5 sm:p-8 shadow-xs max-w-2xl mx-auto"
+              className="thanal-glass-strong rounded-[32px] p-5 sm:p-8 max-w-2xl mx-auto"
             >
               <div className="flex items-center justify-between gap-3 mb-5">
                 <div className="flex items-center gap-2">
                   {activeRoutine.steps.map((s, i) => (
                     <span
                       key={s.id}
-                      className={`h-3 rounded-full transition-all ${
+                      className={`h-2.5 rounded-full transition-all ${
                         completed || i < stepIdx
-                          ? "w-8 bg-[#1B5E53]"
+                          ? "w-8 bg-emerald-500"
                           : i === stepIdx
-                            ? "w-10 bg-[#C75B39]"
-                            : "w-3 bg-[#DDD5C7]"
+                            ? "w-10 bg-[#2563EB]"
+                            : "w-2.5 bg-slate-200"
                       }`}
                     />
                   ))}
                 </div>
-                <span className="text-sm font-bold text-muted-foreground">
+                <span className="text-xs font-bold text-slate-500">
                   {completed
                     ? lang === "ml"
                       ? "പൂർത്തിയായി"
@@ -594,13 +602,13 @@ export default function CompanionApp() {
 
               {completed ? (
                 <div className="text-center py-6 space-y-5">
-                  <div className="w-20 h-20 rounded-full bg-[#E6F0EC] text-[#1B5E53] mx-auto flex items-center justify-center">
+                  <div className="w-20 h-20 rounded-full bg-emerald-50 text-emerald-600 mx-auto flex items-center justify-center">
                     <CheckCircle2 className="w-11 h-11" />
                   </div>
-                  <h2 className="text-3xl font-bold text-[#143D36]">
+                  <h2 className="text-3xl font-bold text-[#0F172A]">
                     {lang === "ml" ? "വളരെ നന്നായി ചെയ്തു!" : "Great job — all steps finished!"}
                   </h2>
-                  <p className="text-base text-muted-foreground">
+                  <p className="text-base text-slate-500">
                     {lang === "ml"
                       ? "ഇനി അല്പം വിശ്രമിക്കാം അല്ലെങ്കിൽ കെയർ ഹാൻഡ്ഓഫ് അയക്കാം."
                       : "Take a calm break or send a quick Care Handoff update to family."}
@@ -612,17 +620,17 @@ export default function CompanionApp() {
                         setStepIdx(0);
                         setCompleted(false);
                       }}
-                      className="min-h-14 px-6 rounded-2xl bg-[#E6F0EC] text-[#143D36] font-bold flex items-center gap-2 hover:bg-[#D4E6DF]"
+                      className="min-h-12 px-6 rounded-full bg-slate-100 text-[#0F172A] font-bold flex items-center gap-2 hover:bg-slate-200"
                     >
-                      <RotateCcw className="w-5 h-5" />
+                      <RotateCcw className="w-4 h-4" />
                       <span>{lang === "ml" ? "വീണ്ടും തുടങ്ങാം" : "Restart Routine"}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setTab("care")}
-                      className="min-h-14 px-6 rounded-2xl bg-[#1B5E53] text-white font-bold flex items-center gap-2 hover:bg-[#14473E]"
+                      className="min-h-12 px-6 rounded-full bg-[#111111] text-white font-bold flex items-center gap-2 hover:bg-[#262626]"
                     >
-                      <HeartHandshake className="w-5 h-5" />
+                      <HeartHandshake className="w-4 h-4" />
                       <span>{lang === "ml" ? "കെയർ കുറിപ്പ് അയക്കാം" : "Log & Send Handoff"}</span>
                     </button>
                   </div>
@@ -630,14 +638,14 @@ export default function CompanionApp() {
               ) : currentStep ? (
                 <div className="space-y-5">
                   <div className="flex flex-col items-center text-center gap-3.5">
-                    <div className="w-20 h-20 rounded-3xl bg-[#E6F0EC] text-[#1B5E53] flex items-center justify-center border border-[#1B5E53]/15">
+                    <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-blue-50 to-emerald-50 text-[#2563EB] flex items-center justify-center border border-white shadow-sm">
                       <StepIcon icon={currentStep.icon} className="w-10 h-10" />
                     </div>
                     <div>
-                      <h1 className="text-2xl sm:text-3xl font-bold text-[#143D36] leading-snug">
+                      <h1 className="text-2xl sm:text-3xl font-bold text-[#0F172A] leading-snug">
                         {lang === "ml" ? currentStep.titleMl : currentStep.titleEn}
                       </h1>
-                      <p className="text-base text-muted-foreground font-medium mt-1">
+                      <p className="text-base text-slate-500 font-medium mt-1">
                         {lang === "ml" ? currentStep.titleEn : currentStep.titleMl}
                       </p>
                     </div>
@@ -652,42 +660,42 @@ export default function CompanionApp() {
                           lang
                         )
                       }
-                      className="min-h-12 px-5 rounded-full bg-background border-2 border-[#1B5E53]/30 text-[#143D36] font-bold text-sm flex items-center gap-2 hover:bg-[#E6F0EC]"
+                      className="min-h-11 px-5 rounded-full bg-blue-50/90 border border-blue-200/80 text-[#2563EB] font-bold text-sm flex items-center gap-2 hover:bg-blue-100/80 transition-colors"
                     >
-                      <Volume2 className="w-5 h-5 text-[#1B5E53]" />
+                      <Volume2 className="w-4 h-4" />
                       <span>{lang === "ml" ? "വായിച്ചു കേൾക്കാം" : "Speak Step Aloud"}</span>
                     </button>
                   </div>
 
                   {/* Gentle Transition Warning */}
-                  <div className="rounded-2xl bg-background border border-[#C75B39]/30 px-4 py-3 text-center">
-                    <p className="text-sm font-semibold text-[#8A4329]">
+                  <div className="rounded-2xl bg-amber-50/85 border border-amber-200/70 px-4 py-3 text-center">
+                    <p className="text-sm font-semibold text-amber-950">
                       {lang === "ml"
                         ? currentStep.transitionWarningMl
                         : currentStep.transitionWarningEn}
                     </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
+                    <p className="text-xs text-amber-800/80 mt-0.5">
                       {lang === "ml"
                         ? currentStep.transitionWarningEn
                         : currentStep.transitionWarningMl}
                     </p>
                   </div>
 
-                  {/* Oversized 64px Universal Design Action Buttons */}
+                  {/* Oversized 60px Universal Design Pill Action Buttons */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                     <button
                       type="button"
                       disabled={stepIdx === 0}
                       onClick={() => setStepIdx(i => Math.max(0, i - 1))}
-                      className="min-h-16 px-5 rounded-2xl bg-[#F1ECE3] text-[#182623] font-bold text-base flex items-center justify-center gap-2 disabled:opacity-40 hover:bg-[#E6DFD3]"
+                      className="min-h-14 px-5 rounded-full bg-slate-100 text-[#0F172A] font-bold text-sm sm:text-base flex items-center justify-center gap-2 disabled:opacity-40 hover:bg-slate-200 transition-colors"
                     >
-                      <ArrowLeft className="w-5 h-5" />
+                      <ArrowLeft className="w-4 h-4" />
                       <span>{lang === "ml" ? "മുൻപത്തെ" : "Undo / Back"}</span>
                     </button>
                     <button
                       type="button"
                       onClick={handleNextStep}
-                      className="sm:col-span-2 min-h-16 px-6 rounded-2xl bg-[#1B5E53] text-white font-bold text-lg flex items-center justify-center gap-2.5 hover:bg-[#14473E] shadow-xs active:scale-[0.99] transition-transform"
+                      className="sm:col-span-2 min-h-14 px-6 rounded-full bg-[#111111] text-white font-bold text-base sm:text-lg flex items-center justify-center gap-2.5 hover:bg-[#262626] shadow-md shadow-slate-900/10 active:scale-[0.99] transition-all"
                     >
                       <span>
                         {stepIdx + 1 === activeRoutine.steps.length
@@ -710,20 +718,20 @@ export default function CompanionApp() {
         {/* TAB 2: AI MICRO-STEP ROUTINE BUILDER + VOICE DICTATION */}
         {tab === "builder" && (
           <div className="max-w-2xl mx-auto space-y-6">
-            <div className="bg-white rounded-3xl border border-border p-6 sm:p-8 shadow-xs space-y-5">
+            <div className="thanal-glass-strong rounded-[32px] p-6 sm:p-8 space-y-5">
               <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-[#1B5E53]">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
                   Manus AI · Malayalam, Manglish &amp; English Micro-Step Engine
                 </span>
-                <h2 className="text-2xl sm:text-3xl font-bold text-[#143D36] mt-1">
+                <h2 className="text-2xl sm:text-3xl font-bold text-[#0F172A] mt-1">
                   {lang === "ml"
                     ? "ഏത് ബുദ്ധിമുട്ടുള്ള കാര്യവും ചെറിയ പടികളാക്കാം"
                     : "Turn any overwhelming task into calm bilingual steps"}
                 </h2>
-                <p className="text-sm text-muted-foreground mt-1">
+                <p className="text-sm text-slate-500 mt-1">
                   {lang === "ml"
                     ? "മലയാളത്തിലോ മംഗ്ലീഷിലോ ഇംഗ്ലീഷിലോ പറയുകയോ ടൈപ്പ് ചെയ്യുകയോ ചെയ്യാം."
-                    : "Speak aloud or type in Malayalam, Manglish, or English. Sahachari builds 4–5 sensory-safe steps with icons and transition warnings."}
+                    : "Speak aloud or type in Malayalam, Manglish, or English. Thanal builds 4–5 sensory-safe steps with icons and transition warnings."}
                 </p>
               </div>
 
@@ -740,10 +748,10 @@ export default function CompanionApp() {
                     key={c.id}
                     type="button"
                     onClick={() => setAiContext(c.id)}
-                    className={`min-h-10 px-4 rounded-full text-sm font-semibold border ${
+                    className={`min-h-10 px-4 rounded-full text-sm font-semibold border transition-colors ${
                       aiContext === c.id
-                        ? "bg-[#1B5E53] text-white border-[#1B5E53]"
-                        : "bg-background text-foreground border-border"
+                        ? "bg-[#111111] text-white border-[#111111]"
+                        : "bg-white/80 text-slate-700 border-slate-200 hover:bg-white"
                     }`}
                   >
                     {lang === "ml" ? c.ml : c.en}
@@ -761,7 +769,7 @@ export default function CompanionApp() {
                       ? "ഉദാ: പി.എച്ച്.സി ആശുപത്രിയിൽ രക്തപരിശോധനയ്ക്ക് പോകണം..."
                       : "Example: Kakkanad PHC asupathriyil blood testinu pokanam, shabdam kooduthal aanu..."
                   }
-                  className="w-full rounded-2xl border-2 border-border bg-background p-4 text-base text-foreground focus:outline-none focus:border-[#1B5E53]"
+                  className="w-full rounded-2xl border border-slate-200 bg-white/90 p-4 text-base text-[#0F172A] focus:outline-none focus:border-[#2563EB] focus:ring-4 focus:ring-[#2563EB]/10"
                 />
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <VoiceDictationButton
@@ -774,12 +782,12 @@ export default function CompanionApp() {
                     onClick={() =>
                       generateMutation.mutate({ prompt: aiPrompt.trim(), context: aiContext })
                     }
-                    className="min-h-14 px-6 rounded-2xl bg-[#1B5E53] text-white font-bold text-base flex items-center gap-2 disabled:opacity-50 hover:bg-[#14473E]"
+                    className="min-h-12 px-6 rounded-full bg-[#111111] text-white font-bold text-sm sm:text-base flex items-center gap-2 disabled:opacity-50 hover:bg-[#262626] shadow-md"
                   >
                     {generateMutation.isPending ? (
                       <Loader2 className="w-5 h-5 animate-spin" />
                     ) : (
-                      <Sparkles className="w-5 h-5" />
+                      <Sparkles className="w-5 h-5 text-sky-300" />
                     )}
                     <span>
                       {generateMutation.isPending
@@ -794,8 +802,8 @@ export default function CompanionApp() {
                 </div>
               </div>
 
-              <div className="pt-2 border-t border-[#EEE7DB]">
-                <p className="text-xs font-semibold text-muted-foreground mb-2">
+              <div className="pt-3 border-t border-slate-100">
+                <p className="text-xs font-semibold text-slate-500 mb-2">
                   {lang === "ml"
                     ? "മലയാളം / Manglish / English ഡെമോ ഉദാഹരണങ്ങൾ:"
                     : "1-tap Malayalam, Manglish & English demo prompts:"}
@@ -811,7 +819,7 @@ export default function CompanionApp() {
                       key={example}
                       type="button"
                       onClick={() => setAiPrompt(example)}
-                      className="text-xs font-medium px-3 py-2 rounded-xl bg-background border border-border text-[#143D36] hover:bg-[#E6F0EC]"
+                      className="text-xs font-medium px-3.5 py-2 rounded-full bg-white/90 border border-slate-200 text-slate-700 hover:border-[#2563EB] hover:text-[#2563EB] transition-colors"
                     >
                       {example}
                     </button>
@@ -825,20 +833,20 @@ export default function CompanionApp() {
         {/* TAB 3: CARE CIRCLE TRIGGER MEMORY & WHATSAPP HANDOFF */}
         {tab === "care" && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="bg-white rounded-3xl border border-border p-6 space-y-5 shadow-xs">
+            <div className="thanal-glass-strong rounded-[32px] p-6 space-y-5">
               <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-[#C75B39]">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#E05A3F]">
                   2-Tap Trigger &amp; Calmer Memory
                 </span>
-                <h2 className="text-xl font-bold text-[#143D36] mt-1">
+                <h2 className="text-xl font-bold text-[#0F172A] mt-1">
                   {lang === "ml"
                     ? "എന്താണ് അസ്വസ്ഥത ഉണ്ടാക്കിയത്? എന്ത് സഹായിച്ചു?"
                     : "Log what triggered distress and what actually calmed"}
                 </h2>
               </div>
 
-              <div className="space-y-3">
-                <label className="block text-sm font-bold text-[#143D36]">
+              <div className="space-y-2.5">
+                <label className="block text-sm font-bold text-[#0F172A]">
                   1. {lang === "ml" ? "കാരണം (Trigger)" : "What triggered distress?"}
                 </label>
                 <div className="flex flex-wrap gap-2">
@@ -847,10 +855,10 @@ export default function CompanionApp() {
                       key={opt.id}
                       type="button"
                       onClick={() => setTriggerChoice(opt.en)}
-                      className={`px-3 py-2 rounded-xl text-xs font-semibold border ${
+                      className={`px-3.5 py-2 rounded-full text-xs font-semibold border transition-colors ${
                         triggerChoice === opt.en
-                          ? "bg-[#C75B39] text-white border-[#C75B39]"
-                          : "bg-background text-foreground border-border"
+                          ? "bg-[#E05A3F] text-white border-[#E05A3F]"
+                          : "bg-white/90 text-slate-700 border-slate-200"
                       }`}
                     >
                       {lang === "ml" ? opt.ml : opt.en}
@@ -859,8 +867,8 @@ export default function CompanionApp() {
                 </div>
               </div>
 
-              <div className="space-y-3">
-                <label className="block text-sm font-bold text-[#143D36]">
+              <div className="space-y-2.5">
+                <label className="block text-sm font-bold text-[#0F172A]">
                   2. {lang === "ml" ? "ശാന്തമാക്കാൻ സഹായിച്ചത് (Calmer)" : "What helped calm down?"}
                 </label>
                 <div className="flex flex-wrap gap-2">
@@ -869,10 +877,10 @@ export default function CompanionApp() {
                       key={opt.id}
                       type="button"
                       onClick={() => setCalmerChoice(opt.en)}
-                      className={`px-3 py-2 rounded-xl text-xs font-semibold border ${
+                      className={`px-3.5 py-2 rounded-full text-xs font-semibold border transition-colors ${
                         calmerChoice === opt.en
-                          ? "bg-[#1B5E53] text-white border-[#1B5E53]"
-                          : "bg-background text-foreground border-border"
+                          ? "bg-[#2563EB] text-white border-[#2563EB]"
+                          : "bg-white/90 text-slate-700 border-slate-200"
                       }`}
                     >
                       {lang === "ml" ? opt.ml : opt.en}
@@ -883,13 +891,13 @@ export default function CompanionApp() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-muted-foreground mb-1">
+                  <label className="block text-xs font-bold text-slate-500 mb-1">
                     {lang === "ml" ? "രേഖപ്പെടുത്തിയത്" : "Logged By"}
                   </label>
                   <select
                     value={loggedBy}
                     onChange={e => setLoggedBy(e.target.value)}
-                    className="w-full min-h-11 rounded-xl border border-border bg-background px-3 text-sm font-medium"
+                    className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium"
                   >
                     <option value="Mother">Mother / അമ്മ</option>
                     <option value="Father">Father / അച്ഛൻ</option>
@@ -899,13 +907,13 @@ export default function CompanionApp() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-muted-foreground mb-1">
+                  <label className="block text-xs font-bold text-slate-500 mb-1">
                     {lang === "ml" ? "സ്ഥലം" : "Context"}
                   </label>
                   <select
                     value={logContext}
                     onChange={e => setLogContext(e.target.value as RoutineContext)}
-                    className="w-full min-h-11 rounded-xl border border-border bg-background px-3 text-sm font-medium"
+                    className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium"
                   >
                     <option value="home">Home</option>
                     <option value="school">BUDS / School</option>
@@ -917,7 +925,7 @@ export default function CompanionApp() {
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-muted-foreground">
+                  <label className="text-xs font-bold text-slate-500">
                     {lang === "ml" ? "ചെറിയ കുറിപ്പ് (ഐച്ഛികം)" : "Optional short note"}
                   </label>
                   <VoiceDictationButton
@@ -935,7 +943,7 @@ export default function CompanionApp() {
                       ? "ഉദാ: വെള്ളം കുടിച്ചപ്പോൾ 2 മിനിറ്റിൽ ശാന്തമായി"
                       : "e.g., Calm within 2 minutes after moving to window seat"
                   }
-                  className="w-full min-h-11 rounded-xl border border-border bg-background px-3 text-sm"
+                  className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm"
                 />
               </div>
 
@@ -952,46 +960,46 @@ export default function CompanionApp() {
                     note: logNote,
                   })
                 }
-                className="w-full min-h-14 rounded-2xl bg-[#1B5E53] text-white font-bold text-base hover:bg-[#14473E]"
+                className="w-full min-h-12 rounded-full bg-[#111111] text-white font-bold text-sm sm:text-base hover:bg-[#262626]"
               >
                 {lang === "ml" ? "കെയർ മെമ്മറിയിൽ സേവ് ചെയ്യാം" : "Save to Care Memory"}
               </button>
             </div>
 
             <div className="space-y-6">
-              <div className="bg-[#E6F0EC] rounded-3xl border-2 border-[#1B5E53] p-6 space-y-4">
+              <div className="thanal-glass-strong rounded-[32px] p-6 space-y-4 border-blue-200/80">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <span className="text-xs font-bold uppercase tracking-wider text-[#1B5E53]">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
                       Living Care Passport
                     </span>
-                    <h2 className="text-xl font-bold text-[#143D36]">{passport.displayName}</h2>
+                    <h2 className="text-xl font-bold text-[#0F172A]">{passport.displayName}</h2>
                   </div>
                   <button
                     type="button"
                     onClick={() => savePassportMutation.mutate(passport)}
-                    className="min-h-10 px-3.5 rounded-xl bg-white text-[#143D36] font-semibold text-xs border border-[#1B5E53]/25 hover:bg-background"
+                    className="min-h-9 px-3.5 rounded-full bg-white text-slate-700 font-semibold text-xs border border-slate-200 hover:bg-slate-50"
                   >
                     {lang === "ml" ? "സേവ്" : "Save Profile"}
                   </button>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                  <div className="bg-white rounded-2xl p-3.5 border border-[#1B5E53]/15">
-                    <p className="text-xs font-bold text-[#C75B39] uppercase mb-1">
+                  <div className="bg-white/90 rounded-2xl p-3.5 border border-slate-100">
+                    <p className="text-xs font-bold text-[#E05A3F] uppercase mb-1">
                       {lang === "ml" ? "പ്രധാന കാരണങ്ങൾ" : "Top Triggers"}
                     </p>
-                    <ul className="space-y-1 text-xs font-medium text-foreground">
+                    <ul className="space-y-1 text-xs font-medium text-slate-700">
                       {(topTriggers.length > 0 ? topTriggers : ["Sudden loud noise"]).map(t => (
                         <li key={t}>• {t}</li>
                       ))}
                     </ul>
                   </div>
-                  <div className="bg-white rounded-2xl p-3.5 border border-[#1B5E53]/15">
-                    <p className="text-xs font-bold text-[#1B5E53] uppercase mb-1">
+                  <div className="bg-white/90 rounded-2xl p-3.5 border border-slate-100">
+                    <p className="text-xs font-bold text-emerald-600 uppercase mb-1">
                       {lang === "ml" ? "ഏറ്റവും ഫലപ്രദമായത്" : "What Calms Best"}
                     </p>
-                    <ul className="space-y-1 text-xs font-medium text-foreground">
+                    <ul className="space-y-1 text-xs font-medium text-slate-700">
                       {(topCalmers.length > 0 ? topCalmers : ["2-minute visual warning"]).map(c => (
                         <li key={c}>• {c}</li>
                       ))}
@@ -999,11 +1007,11 @@ export default function CompanionApp() {
                   </div>
                 </div>
 
-                <div className="bg-white rounded-2xl p-3.5 border border-[#1B5E53]/15 space-y-2">
-                  <label className="block text-xs font-bold text-muted-foreground">
+                <div className="bg-white/90 rounded-2xl p-3.5 border border-slate-100 space-y-2">
+                  <label className="block text-xs font-bold text-slate-500">
                     {lang === "ml" ? "കുറിപ്പ് (WhatsApp വഴി അയക്കാൻ തയ്യാർ)" : "Instant Handoff Preview"}
                   </label>
-                  <pre className="whitespace-pre-wrap font-sans text-xs text-foreground bg-background p-3 rounded-xl border border-border">
+                  <pre className="whitespace-pre-wrap font-sans text-xs text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-100">
                     {handoffMessage}
                   </pre>
                   <div className="flex flex-wrap gap-2 pt-1">
@@ -1011,16 +1019,16 @@ export default function CompanionApp() {
                       href={`https://wa.me/?text=${encodeURIComponent(handoffMessage)}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="flex-1 min-h-12 px-4 rounded-xl bg-[#1B5E53] text-white font-bold text-sm flex items-center justify-center gap-2 hover:bg-[#14473E]"
+                      className="flex-1 min-h-11 px-4 rounded-full bg-[#111111] text-white font-bold text-sm flex items-center justify-center gap-2 hover:bg-[#262626]"
                     >
                       <MessageCircle className="w-4 h-4" />
                       <span>{lang === "ml" ? "WhatsApp അയക്കാം" : "WhatsApp Handoff"}</span>
                     </a>
                     <a
                       href={`sms:?body=${encodeURIComponent(handoffMessage)}`}
-                      className="min-h-12 px-4 rounded-xl bg-white border border-[#1B5E53]/30 text-[#143D36] font-bold text-sm flex items-center justify-center gap-1.5 hover:bg-background"
+                      className="min-h-11 px-4 rounded-full bg-white border border-slate-200 text-slate-700 font-bold text-sm flex items-center justify-center hover:bg-slate-50"
                     >
-                      <span>SMS</span>
+                      SMS
                     </a>
                     <button
                       type="button"
@@ -1028,7 +1036,7 @@ export default function CompanionApp() {
                         navigator.clipboard?.writeText(handoffMessage);
                         toast.success(lang === "ml" ? "കോപ്പി ചെയ്തു!" : "Copied to clipboard!");
                       }}
-                      className="min-h-12 px-3.5 rounded-xl bg-white border border-[#1B5E53]/30 text-[#143D36] hover:bg-background"
+                      className="min-h-11 px-3.5 rounded-full bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
                       aria-label="Copy handoff text"
                     >
                       <Copy className="w-4 h-4" />
@@ -1037,22 +1045,22 @@ export default function CompanionApp() {
                 </div>
               </div>
 
-              <div className="bg-white rounded-3xl border border-border p-5 space-y-3">
-                <h3 className="text-sm font-bold text-[#143D36]">
+              <div className="thanal-glass-strong rounded-[32px] p-5 space-y-3">
+                <h3 className="text-sm font-bold text-[#0F172A]">
                   {lang === "ml" ? "അവസാന രേഖപ്പെടുത്തലുകൾ" : "Recent Care Circle Logs"}
                 </h3>
                 <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
                   {logs.slice(0, 6).map((item, idx) => (
                     <div
                       key={`${item.createdAt}-${idx}`}
-                      className="p-3 rounded-2xl bg-background border border-border text-xs space-y-1"
+                      className="p-3 rounded-2xl bg-white/90 border border-slate-100 text-xs space-y-1"
                     >
-                      <div className="flex items-center justify-between font-bold text-[#143D36]">
+                      <div className="flex items-center justify-between font-bold text-[#0F172A]">
                         <span>{item.loggedBy} · {item.context}</span>
-                        <span className="text-[#1B5E53]">{item.calmerTag}</span>
+                        <span className="text-emerald-600">{item.calmerTag}</span>
                       </div>
-                      <p className="text-muted-foreground">Trigger: {item.triggerTag}</p>
-                      {item.note && <p className="text-foreground italic">"{item.note}"</p>}
+                      <p className="text-slate-500">Trigger: {item.triggerTag}</p>
+                      {item.note && <p className="text-slate-700 italic">"{item.note}"</p>}
                     </div>
                   ))}
                 </div>
@@ -1063,14 +1071,14 @@ export default function CompanionApp() {
 
         {/* TAB 4: PRINTABLE A4 CLOUD ARCHIVE + INTERACTIVE KERALA SUPPORT MAP */}
         {tab === "map" && (
-          <div className="space-y-8">
-            <section className="bg-white rounded-3xl border border-border p-6 space-y-4 shadow-xs">
+          <div className="space-y-6">
+            <section className="thanal-glass-strong rounded-[32px] p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#C75B39]">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#E05A3F]">
                     Not Just an App · Digital-to-Paper Bridge
                   </span>
-                  <h2 className="text-2xl font-bold text-[#143D36] mt-0.5">
+                  <h2 className="text-2xl font-bold text-[#0F172A] mt-0.5">
                     {lang === "ml"
                       ? "പ്രിന്റ് ചെയ്യാവുന്ന A4 കാർഡുകളും ക്ലൗഡ് ആർക്കൈവും"
                       : "Printable A4 Routine Strips & Shareable Cloud Archive"}
@@ -1080,7 +1088,7 @@ export default function CompanionApp() {
                   <div className="flex flex-wrap gap-2">
                     <Link
                       href={`/print/${activeRoutine.slug}`}
-                      className="min-h-11 px-4 rounded-xl bg-[#1B5E53] text-white font-semibold text-sm inline-flex items-center gap-2 hover:bg-[#14473E]"
+                      className="min-h-11 px-5 rounded-full bg-[#111111] text-white font-semibold text-sm inline-flex items-center gap-2 hover:bg-[#262626]"
                     >
                       <Printer className="w-4 h-4" />
                       <span>Open A4 Print View</span>
@@ -1100,7 +1108,7 @@ export default function CompanionApp() {
                           emergencyContact: passport.emergencyContact,
                         })
                       }
-                      className="min-h-11 px-4 rounded-xl bg-[#E6F0EC] text-[#143D36] font-semibold text-sm inline-flex items-center gap-2 border border-[#1B5E53]/25 hover:bg-[#D5E6DF]"
+                      className="min-h-11 px-5 rounded-full bg-blue-50 text-[#2563EB] font-semibold text-sm inline-flex items-center gap-2 border border-blue-200 hover:bg-blue-100"
                     >
                       {saveArchiveMutation.isPending ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -1118,17 +1126,17 @@ export default function CompanionApp() {
                   {archiveQuery.data.map(card => (
                     <div
                       key={card.id}
-                      className="p-4 rounded-2xl bg-background border border-border flex flex-col justify-between gap-2"
+                      className="p-4 rounded-2xl bg-white/90 border border-slate-100 flex flex-col justify-between gap-2"
                     >
                       <div>
-                        <p className="font-bold text-sm text-[#143D36]">{card.titleMl}</p>
-                        <p className="text-xs text-muted-foreground">{card.titleEn}</p>
+                        <p className="font-bold text-sm text-[#0F172A]">{card.titleMl}</p>
+                        <p className="text-xs text-slate-500">{card.titleEn}</p>
                       </div>
                       <a
                         href={card.publicUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-xs font-bold text-[#1B5E53] inline-flex items-center gap-1 hover:underline"
+                        className="text-xs font-bold text-[#2563EB] inline-flex items-center gap-1 hover:underline"
                       >
                         <span>Open Shareable A4 Link</span>
                         <ExternalLink className="w-3.5 h-3.5" />
@@ -1137,7 +1145,7 @@ export default function CompanionApp() {
                   ))}
                 </div>
               ) : (
-                <p className="text-sm text-muted-foreground">
+                <p className="text-sm text-slate-500">
                   {lang === "ml"
                     ? "BUDS സ്കൂൾ കോർഡിനേറ്റർമാർക്ക് പങ്കുവെക്കാനായി 'Archive Current Card to Cloud' ക്ലിക്ക് ചെയ്യുക."
                     : "Click 'Archive Current Card to Cloud' to save a permanent shareable A4 printable card link for BUDS schools and families."}
@@ -1145,12 +1153,12 @@ export default function CompanionApp() {
               )}
             </section>
 
-            <section className="bg-white rounded-3xl border border-border p-6 space-y-4 shadow-xs">
+            <section className="thanal-glass-strong rounded-[32px] p-6 space-y-4">
               <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-[#1B5E53]">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
                   Kerala Ecosystem Fit · Kudumbashree BUDS, DEIC, NISH &amp; PHC
                 </span>
-                <h2 className="text-2xl font-bold text-[#143D36] mt-0.5">
+                <h2 className="text-2xl font-bold text-[#0F172A] mt-0.5">
                   {lang === "ml"
                     ? "കേരളത്തിലെ സഹായ കേന്ദ്രങ്ങൾ (Map)"
                     : "Kerala Neurodivergent Support Centre Map"}
