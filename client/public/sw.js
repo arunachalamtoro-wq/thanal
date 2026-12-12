@@ -1,4 +1,4 @@
-const CACHE_NAME = "thanal-offline-v1";
+const CACHE_NAME = "thanal-offline-v2";
 const CORE_ASSETS = [
   "/",
   "/app",
@@ -7,10 +7,6 @@ const CORE_ASSETS = [
   "/assets/voices/neela.mp3",
   "/assets/voices/kutti.mp3",
   "/assets/voices/thanal.mp3",
-  "/assets/bots/aasha-3d.png",
-  "/assets/bots/neela-3d.png",
-  "/assets/bots/kutti-3d.png",
-  "/assets/bots/thanal-3d.png",
   "/assets/thanal-hero-cover.webp",
 ];
 
@@ -38,16 +34,14 @@ self.addEventListener("fetch", event => {
   const { request } = event;
   if (request.method !== "GET") return;
   const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
 
-  // Cache-first for local static assets & studio voices
+  // Cache-first ONLY for immutable audio & image assets
   if (
-    url.origin === self.location.origin &&
-    (url.pathname.startsWith("/assets/") ||
-      url.pathname.endsWith(".js") ||
-      url.pathname.endsWith(".css") ||
-      url.pathname.endsWith(".png") ||
-      url.pathname.endsWith(".webp") ||
-      url.pathname.endsWith(".mp3"))
+    url.pathname.startsWith("/assets/voices/") ||
+    url.pathname.endsWith(".mp3") ||
+    url.pathname.endsWith(".webp") ||
+    url.pathname.endsWith(".png")
   ) {
     event.respondWith(
       caches.match(request).then(cached => {
@@ -64,11 +58,10 @@ self.addEventListener("fetch", event => {
     return;
   }
 
-  // Network-first with offline cache fallback for navigation & read-only routines
+  // Network-first with offline cache fallback for HTML, JS, CSS & read-only routines
   if (
     request.mode === "navigate" ||
-    (url.origin === self.location.origin &&
-      url.pathname.startsWith("/api/trpc/routines.list"))
+    url.pathname.startsWith("/api/trpc/routines.list")
   ) {
     event.respondWith(
       fetch(request)

@@ -1,102 +1,153 @@
-import { speakText } from "@/lib/speech";
 import { playTapChime } from "@/lib/sensoryFeedback";
+import { speakText } from "@/lib/speech";
 import { Language } from "@shared/sahachariData";
 import { Story } from "inkjs";
 import { BookOpen, Hand, RotateCcw, Sparkles, Volume2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
-// Compiled minimal Ink JSON story for Kochi Water Metro sensory transition rehearsal (powered by inkjs)
-const KOCHI_STORY_JSON = {
-  inkVersion: 21,
-  root: [
-    [
-      "You are at the Kochi Water Metro jetty. The ticket gate makes a loud BEEP. What helps you feel calm right now?",
-      "\n",
-      "ev",
-      "str",
-      "^Put on soft headphones & take 1 slow breath",
-      "/str",
-      "/ev",
-      { "*": "0.c-0", flg: 20 },
-      "ev",
-      "str",
-      "^Show my 'Please give me 2 minutes' Malayalam card",
-      "/str",
-      "/ev",
-      { "*": "0.c-1", flg: 20 },
-      {
-        "c-0": [
+// Valid compiled Ink v21 JSON (every text token prefixed with '^', verified with inkjs)
+const STORIES = {
+  metro: {
+    labelEn: "Kochi Water Metro",
+    labelMl: "കൊച്ചി വാട്ടർ മെട്രോ",
+    json: {
+      inkVersion: 21,
+      root: [
+        [
+          "^You are at the Kochi Water Metro jetty. The ticket gate makes a loud BEEP. What helps you feel calm right now?",
           "\n",
-          "Great choice! Putting on headphones lowers the echo right away. You breathe in for 4 seconds, and step onto the quiet window seat.",
-          "\n",
-          "done",
-          { "#f": 5 },
+          "ev",
+          "str",
+          "^Put on soft headphones & take 1 slow breath",
+          "/str",
+          "/ev",
+          { "*": "0.c-0", flg: 20 },
+          "ev",
+          "str",
+          "^Show my 'Please give me 2 minutes' Malayalam card",
+          "/str",
+          "/ev",
+          { "*": "0.c-1", flg: 20 },
+          {
+            "c-0": [
+              "\n",
+              "^Great choice! Putting on headphones lowers the echo right away. You breathe in for 4 seconds and step onto the quiet window seat.",
+              "\n",
+              "done",
+              { "#f": 5 },
+            ],
+            "c-1": [
+              "\n",
+              "^Wonderful! The Water Metro staff sees your calm card, smiles warmly, and guides you to the quiet priority bench with zero rush.",
+              "\n",
+              "done",
+              { "#f": 5 },
+            ],
+          },
         ],
-        "c-1": [
+        "done",
+        { "#f": 1 },
+      ],
+      listDefs: {},
+    },
+  },
+  sports: {
+    labelEn: "School Sports Day",
+    labelMl: "സ്കൂൾ സ്പോർട്സ് ഡേ",
+    json: {
+      inkVersion: 21,
+      root: [
+        [
+          "^Tomorrow is School Sports Day and whistles will be loud. What is your calm plan with your teacher?",
           "\n",
-          "Wonderful! The Water Metro staff sees your calm card, smiles warmly, and guides you to the quiet priority bench with zero rush.",
-          "\n",
-          "done",
-          { "#f": 5 },
+          "ev",
+          "str",
+          "^Sit in the quiet shaded tree corner with water",
+          "/str",
+          "/ev",
+          { "*": "0.c-0", flg: 20 },
+          "ev",
+          "str",
+          "^Ask for a 2-minute visual cue before cheering starts",
+          "/str",
+          "/ev",
+          { "*": "0.c-1", flg: 20 },
+          {
+            "c-0": [
+              "\n",
+              "^Awesome plan! You stay cool under the shade, sip water slowly, and join in only when you feel ready.",
+              "\n",
+              "done",
+              { "#f": 5 },
+            ],
+            "c-1": [
+              "\n",
+              "^Smart choice! Your BUDS teacher shows a 2-minute card before the whistle so there are zero sudden surprises.",
+              "\n",
+              "done",
+              { "#f": 5 },
+            ],
+          },
         ],
-      },
-    ],
-    "done",
-    { "#f": 1 },
-  ],
-  listDefs: {},
-};
+        "done",
+        { "#f": 1 },
+      ],
+      listDefs: {},
+    },
+  },
+} as const;
+
+type StoryKey = keyof typeof STORIES;
+
+function readNextLines(story: Story): string[] {
+  const out: string[] = [];
+  while (story.canContinue) {
+    const t = story.Continue();
+    if (t?.trim()) out.push(t.trim());
+  }
+  return out;
+}
 
 interface SocialStoryCoachProps {
   lang: Language;
 }
 
 export function SocialStoryCoach({ lang }: SocialStoryCoachProps) {
+  const [storyKey, setStoryKey] = useState<StoryKey>("metro");
   const [runId, setRunId] = useState(0);
-  const story = useMemo(() => new Story(KOCHI_STORY_JSON), [runId]);
-  const [lines, setLines] = useState<string[]>(() => {
-    const out: string[] = [];
-    while (story.canContinue) {
-      const t = story.Continue();
-      if (t?.trim()) out.push(t.trim());
-    }
-    return out;
-  });
+
+  const story = useMemo(() => new Story(STORIES[storyKey].json), [storyKey, runId]);
+  const [lines, setLines] = useState<string[]>(() => readNextLines(story));
   const [choices, setChoices] = useState(() =>
     story.currentChoices.map(c => ({ index: c.index, text: c.text }))
   );
 
-  const resetStory = () => {
+  const startStory = (nextKey: StoryKey) => {
     playTapChime();
-    const next = new Story(KOCHI_STORY_JSON);
-    const out: string[] = [];
-    while (next.canContinue) {
-      const t = next.Continue();
-      if (t?.trim()) out.push(t.trim());
-    }
+    const fresh = new Story(STORIES[nextKey].json);
+    const initial = readNextLines(fresh);
+    setStoryKey(nextKey);
     setRunId(r => r + 1);
-    setLines(out);
-    setChoices(next.currentChoices.map(c => ({ index: c.index, text: c.text })));
+    setLines(initial);
+    setChoices(fresh.currentChoices.map(c => ({ index: c.index, text: c.text })));
   };
 
   const handleChoose = (idx: number) => {
     playTapChime();
-    story.ChooseChoiceIndex(idx);
-    const out: string[] = [...lines];
-    while (story.canContinue) {
-      const t = story.Continue();
-      if (t?.trim()) {
-        out.push(t.trim());
-        speakText(t.trim(), lang);
-      }
+    try {
+      story.ChooseChoiceIndex(idx);
+      const next = readNextLines(story);
+      if (next[0]) speakText(next[0], lang);
+      setLines(prev => [...prev, ...next]);
+      setChoices(story.currentChoices.map(c => ({ index: c.index, text: c.text })));
+    } catch {
+      startStory(storyKey);
     }
-    setLines(out);
-    setChoices(story.currentChoices.map(c => ({ index: c.index, text: c.text })));
   };
 
   return (
     <div className="thanal-frosted-card rounded-3xl p-5 space-y-3.5">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-2xl bg-violet-50 border border-violet-200 text-violet-700 flex items-center justify-center">
             <BookOpen className="w-4 h-4" />
@@ -109,19 +160,34 @@ export function SocialStoryCoach({ lang }: SocialStoryCoachProps) {
             </h3>
             <p className="text-[11px] text-black/70">
               {lang === "ml"
-                ? "യാത്രയ്ക്ക് മുൻപ് ശാന്തമായി പരിശീലിക്കാം · MediaPipe & MindAR Ready"
-                : "Practice Kochi Water Metro choices calmly before leaving home"}
+                ? "യാത്രയ്ക്ക് മുൻപ് ശാന്തമായി പരിശീലിക്കാം"
+                : "Practice real Kerala sensory choices calmly before leaving home"}
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={resetStory}
-          className="h-8 px-3 rounded-full bg-white border border-slate-200 text-xs font-bold text-black inline-flex items-center gap-1 hover:bg-slate-50"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span>{lang === "ml" ? "വീണ്ടും" : "Replay"}</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          {(Object.keys(STORIES) as StoryKey[]).map(key => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => startStory(key)}
+              className={`h-7 px-2.5 rounded-full text-[11px] font-bold transition-all ${
+                storyKey === key
+                  ? "bg-[#111111] text-white"
+                  : "bg-white border border-slate-200 text-black hover:bg-slate-50"
+              }`}
+            >
+              {lang === "ml" ? STORIES[key].labelMl : STORIES[key].labelEn}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => startStory(storyKey)}
+            className="h-7 px-2.5 rounded-full bg-white border border-slate-200 text-[11px] font-bold text-black inline-flex items-center gap-1 hover:bg-slate-50"
+          >
+            <RotateCcw className="w-3 h-3" />
+          </button>
+        </div>
       </div>
 
       <div className="space-y-2">

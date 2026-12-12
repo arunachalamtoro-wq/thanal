@@ -1,5 +1,6 @@
 import { AuthControl } from "@/components/AuthModeModal";
 import { CalmModeOverlay } from "@/components/CalmModeOverlay";
+import { CalmVisionTools } from "@/components/CalmVisionTools";
 import { KeralaSupportMap } from "@/components/KeralaSupportMap";
 import { QrPassportScanner } from "@/components/QrPassportScanner";
 import { SmartQrPassportPanel } from "@/components/SmartQrPassportPanel";
@@ -1397,6 +1398,7 @@ export default function CompanionApp() {
                 topCalmers={topCalmers}
               />
               <QrPassportScanner lang={lang} />
+              <CalmVisionTools lang={lang} onTriggerCalmMode={() => setCalmOpen(true)} />
 
               {/* Priority 3: Personalised Trigger Intelligence (Observation-Based, Non-Diagnostic) */}
               {triggerInsight && (
