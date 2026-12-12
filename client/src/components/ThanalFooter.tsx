@@ -6,7 +6,7 @@ import { Link } from "wouter";
 const THANAL_LOGO =
   "/manus-storage/public/async-images/VRku7a1Rkq5Wn1Y9YT2Pe8/image-3.webp";
 const HERO_SKY_FALLBACK =
-  "/manus-storage/public/async-images/VRku7a1Rkq5Wn1Y9YT2Pe8/image-1.webp";
+  "/assets/thanal-hero-cover.webp";
 
 interface ThanalFooterProps {
   lang: Language;
@@ -20,7 +20,7 @@ export function ThanalFooter({ lang }: ThanalFooterProps) {
       {/* Seamless Top-White to Feel-Good Backwaters Sky Backdrop */}
       <div className="relative w-full">
         <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pb-10">
-          <div className="bg-white/55 backdrop-blur-2xl border border-white/85 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.16)] rounded-[34px] p-7 sm:p-10 grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
+          <div className="thanal-liquid-glass rounded-[34px] p-7 sm:p-10 grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
             <div className="md:col-span-6 space-y-3">
               <div className="flex items-center gap-2.5">
                 <img
@@ -28,16 +28,16 @@ export function ThanalFooter({ lang }: ThanalFooterProps) {
                   alt="Thanal logo"
                   className="w-9 h-9 rounded-xl object-contain"
                 />
-                <span className="font-display font-bold text-xl text-[#0F172A]">
+                <span className="font-display font-bold text-xl text-black">
                   Thanal <span className="text-[#2563EB]">· തണൽ</span>
                 </span>
               </div>
-              <h3 className="font-editorial text-2xl sm:text-3xl text-[#0F172A] leading-snug">
+              <h3 className="font-editorial text-2xl sm:text-3xl text-black leading-snug">
                 {lang === "ml"
                   ? "ഓരോ യാത്രയും, ഓരോ ദിവസവും, അല്പം കൂടി ശാന്തമാകട്ടെ."
                   : "A cooler shade for every daily transition."}
               </h3>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-md">
+              <p className="text-xs sm:text-sm text-black font-medium leading-relaxed max-w-md">
                 {lang === "ml"
                   ? "ടെക്-എക്സ് കോഗ്നിക്രാഫ്റ്റ് 2026 (കൊച്ചി) വേണ്ടി നിർമ്മിച്ച മലയാളം-ഫസ്റ്റ്, ഓഫ്‌ലൈൻ കെയർ കമ്പാനിയൻ."
                   : "Malayalam-first, offline-capable transition guide, Calm Mode, WhatsApp Care Passport, and ₹5 printable A4 cards—free forever for families."}
@@ -45,10 +45,10 @@ export function ThanalFooter({ lang }: ThanalFooterProps) {
             </div>
 
             <div className="md:col-span-3 space-y-2.5 text-sm">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-black">
                 Explore Live App
               </p>
-              <div className="flex flex-col gap-2 font-medium text-slate-700">
+              <div className="flex flex-col gap-2 font-semibold text-black">
                 <Link href="/app?tab=bots" className="hover:text-[#2563EB] inline-flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-[#E05A3F]" /> Interactive 3D Bots
                 </Link>
@@ -68,10 +68,10 @@ export function ThanalFooter({ lang }: ThanalFooterProps) {
             </div>
 
             <div className="md:col-span-3 space-y-3">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-black">
                 Kerala Ecosystem
               </p>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <p className="text-xs text-black font-medium leading-relaxed">
                 Aligned with UN CRPD Article 2, India RPwD Act 2016 Section 2(ze), and Kerala's 293 Kudumbashree BUDS schools.
               </p>
               <Link
@@ -84,7 +84,7 @@ export function ThanalFooter({ lang }: ThanalFooterProps) {
           </div>
 
           <div className="mt-6 flex justify-center">
-            <div className="inline-flex items-center px-5 py-2 rounded-full bg-white/65 backdrop-blur-xl border border-white/85 text-xs font-semibold text-slate-800 shadow-xs">
+            <div className="thanal-liquid-glass inline-flex items-center px-5 py-2 rounded-full text-xs font-bold text-black">
               Thanal · തണൽ — TechX CogniCraft 2026 · RSET Kakkanad &amp; Kochi Water Metro · ₹0 for Families
             </div>
           </div>

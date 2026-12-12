@@ -27,7 +27,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 
 const HERO_SKY_IMAGE =
-  "/assets/thanal-hero-cover.webp";
+  "/assets/thanal-hero-cover.gif";
 const THANAL_LOGO =
   "/manus-storage/public/async-images/VRku7a1Rkq5Wn1Y9YT2Pe8/image-3.webp";
 
@@ -86,13 +86,9 @@ export default function Home() {
   const rootRef = useRef<HTMLDivElement>(null);
   const kineticWordRef = useRef<HTMLSpanElement>(null);
   const headerGlassRef = useRef<HTMLDivElement>(null);
-  const waterTurbRef = useRef<SVGFETurbulenceElement>(null);
-  const waterDispRef = useRef<SVGFEDisplacementMapElement>(null);
 
-  // Scroll-reactive crystal-clear water-glass caustic sheen & subtle optical refraction ripple
+  // Scroll-reactive crystal-clear water-glass caustic sheen (zero background text distortion)
   useEffect(() => {
-    let lastY = window.scrollY;
-    let settleTimer: number | null = null;
     let rafId: number | null = null;
 
     const onScroll = () => {
@@ -100,34 +96,16 @@ export default function Home() {
       rafId = window.requestAnimationFrame(() => {
         rafId = null;
         const y = window.scrollY;
-        const velocity = Math.min(Math.abs(y - lastY), 48);
-        lastY = y;
-
         const shift = ((y * 0.22) % 120) - 10;
         if (headerGlassRef.current) {
           headerGlassRef.current.style.setProperty("--water-shift", `${shift.toFixed(1)}%`);
         }
-        if (waterTurbRef.current && waterDispRef.current) {
-          const freqX = (0.012 + (y % 400) * 0.00002 + velocity * 0.00018).toFixed(4);
-          const freqY = (0.036 + velocity * 0.00045).toFixed(4);
-          const scale = (3.5 + velocity * 0.22).toFixed(2);
-          waterTurbRef.current.setAttribute("baseFrequency", `${freqX} ${freqY}`);
-          waterDispRef.current.setAttribute("scale", scale);
-        }
-
-        if (settleTimer !== null) window.clearTimeout(settleTimer);
-        settleTimer = window.setTimeout(() => {
-          if (waterDispRef.current) {
-            waterDispRef.current.setAttribute("scale", "3.5");
-          }
-        }, 160);
       });
     };
 
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       window.removeEventListener("scroll", onScroll);
-      if (settleTimer !== null) window.clearTimeout(settleTimer);
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
   }, []);
@@ -308,31 +286,7 @@ export default function Home() {
         className="scroll-progress-bar fixed top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-[#2563EB] via-[#10B981] to-[#38BDF8] origin-left scale-x-0 z-50 pointer-events-none"
       />
 
-      {/* Hidden SVG Optical Water-Glass Refraction Filter (Zero Blur — Pure Liquid Glass) */}
-      <svg className="sr-only" aria-hidden="true" width="0" height="0">
-        <defs>
-          <filter id="thanal-water-glass" x="-10%" y="-10%" width="120%" height="120%">
-            <feTurbulence
-              ref={waterTurbRef}
-              type="fractalNoise"
-              baseFrequency="0.012 0.036"
-              numOctaves="2"
-              seed="4"
-              result="waterNoise"
-            />
-            <feDisplacementMap
-              ref={waterDispRef}
-              in="SourceGraphic"
-              in2="waterNoise"
-              scale="3.5"
-              xChannelSelector="R"
-              yChannelSelector="G"
-            />
-          </filter>
-        </defs>
-      </svg>
-
-      {/* Crystal-Clear Liquid Water-Glass Header (Zero Blur + Scroll Ripple) */}
+      {/* Crystal-Clear Liquid Water-Glass Header (Zero Blur + Zero Text Distortion) */}
       <header className="fixed top-3 left-0 right-0 z-40 px-3 sm:px-6">
         <div
           ref={headerGlassRef}
@@ -349,7 +303,7 @@ export default function Home() {
             </span>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-black">
             <a href="#crew" className="whitespace-nowrap hover:text-[#0F172A] transition-colors">
               Calm Crew
             </a>
@@ -372,7 +326,7 @@ export default function Home() {
                 playTapChime();
                 toggleLang();
               }}
-              className="h-9 px-2.5 sm:px-3 rounded-full bg-white/80 backdrop-blur-md border border-slate-200/80 text-xs font-semibold text-slate-700 flex items-center gap-1 hover:bg-slate-100 transition-colors"
+              className="h-9 px-2.5 sm:px-3 rounded-full bg-white/80 backdrop-blur-md border border-slate-200/80 text-xs font-semibold text-black flex items-center gap-1 hover:bg-slate-100 transition-colors"
             >
               <Languages className="w-3.5 h-3.5 text-[#2563EB]" />
               <span className="sm:hidden">{lang === "ml" ? "EN" : "മല"}</span>
@@ -404,7 +358,7 @@ export default function Home() {
         {/* Top Hero Content sitting cleanly in the pure-white upper sky */}
         <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 pt-24 sm:pt-28 text-center">
           {/* Frosted Pill Trust Badge */}
-          <div className="hero-stagger thanal-glass inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold text-slate-700 mb-6">
+          <div className="hero-stagger thanal-glass inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold text-black mb-6">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             <span>
               {lang === "ml"
@@ -485,7 +439,7 @@ export default function Home() {
 
       {/* KINETIC BILINGUAL MARQUEE STRIP */}
       <div className="border-y border-slate-100 bg-slate-50/70 py-3.5 overflow-hidden select-none">
-        <div className="thanal-marquee-track flex items-center gap-8 text-xs sm:text-sm font-semibold text-slate-500">
+        <div className="thanal-marquee-track flex items-center gap-8 text-xs sm:text-sm font-semibold text-black">
           {[0, 1].map(loopIdx => (
             <div key={loopIdx} className="flex items-center gap-8 pr-8">
               <span className="text-[#0F172A] font-bold">Thanal · തണൽ</span>
@@ -525,7 +479,7 @@ export default function Home() {
               </>
             )}
           </h2>
-          <p className="mt-3 text-base text-slate-500 max-w-lg mx-auto">
+          <p className="mt-3 text-base text-black max-w-lg mx-auto">
             {lang === "ml"
               ? "വീട്ടിലും ബസ്സിലും വാട്ടർ മെട്രോയിലും BUDS സ്കൂളിലും കൂടെ നിൽക്കുന്ന 4 സഹായങ്ങൾ."
               : "Four sensory-safe companions working together for neurodivergent individuals (ages 5–45), mothers, and BUDS teachers."}
@@ -574,13 +528,13 @@ export default function Home() {
                 className="group p-4 rounded-2xl hover:bg-slate-50/90 transition-colors flex items-start justify-between gap-4"
               >
                 <div>
-                  <span className="text-[11px] font-bold text-slate-400 tracking-wider">
+                  <span className="text-[11px] font-bold text-black tracking-wider">
                     {item.num}
                   </span>
                   <h3 className="text-base font-bold text-[#0F172A] mt-1 group-hover:text-[#2563EB] transition-colors">
                     {item.title}
                   </h3>
-                  <p className="text-xs text-slate-500 mt-1 leading-relaxed">{item.desc}</p>
+                  <p className="text-xs text-black mt-1 leading-relaxed">{item.desc}</p>
                 </div>
                 <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-[#0F172A] mt-5 shrink-0 transition-transform group-hover:translate-x-0.5" />
               </Link>
@@ -605,7 +559,7 @@ export default function Home() {
                 ? "മനസ്സിന് സുരക്ഷിതത്വം തോന്നുന്ന ഒരു ഇടം"
                 : "Your mind deserves a place that feels safe"}
             </h2>
-            <p className="mt-3 text-sm sm:text-base text-slate-600">
+            <p className="mt-3 text-sm sm:text-base text-black">
               {lang === "ml"
                 ? "താഴെ കാണുന്ന ഏത് കേരള സാഹചര്യവും ടാപ്പ് ചെയ്ത് തണലിന്റെ ശബ്ദവും പടികളും തൽസമയം പരീക്ഷിക്കാം."
                 : "Tap any Kerala routine card below to preview Thanal's gentle bilingual guidance and Malayalam voice right here."}
@@ -645,7 +599,7 @@ export default function Home() {
                     </div>
                   </div>
                   <div className="font-bold text-base text-[#0F172A]">{r.nameMl}</div>
-                  <div className="text-xs font-medium text-slate-500 mt-0.5">{r.nameEn}</div>
+                  <div className="text-xs font-medium text-black mt-0.5">{r.nameEn}</div>
                 </button>
               );
             })}
@@ -657,7 +611,7 @@ export default function Home() {
               <h3 className="font-editorial text-3xl sm:text-4xl text-[#0F172A]">
                 A path to calmer daily life
               </h3>
-              <p className="text-sm text-slate-500 mt-1">
+              <p className="text-sm text-black mt-1">
                 Everything a neurodivergent user, family caregiver, and BUDS teacher actually needs—nothing clinical, nothing noisy.
               </p>
             </div>
@@ -668,7 +622,7 @@ export default function Home() {
                   <Mic className="w-5 h-5" />
                 </div>
                 <h4 className="font-bold text-lg text-[#0F172A]">Malayalam &amp; Manglish Voice AI</h4>
-                <p className="text-sm text-slate-500 mt-1.5 leading-relaxed">
+                <p className="text-sm text-black mt-1.5 leading-relaxed">
                   Dictate any overwhelming event aloud. Whisper + Manus AI instantly builds 4–5 sensory-safe bilingual micro-steps with gentle warnings.
                 </p>
               </div>
@@ -678,7 +632,7 @@ export default function Home() {
                   <ShieldAlert className="w-5 h-5" />
                 </div>
                 <h4 className="font-bold text-lg text-[#0F172A]">1-Tap Sensory Calm Mode</h4>
-                <p className="text-sm text-slate-500 mt-1.5 leading-relaxed">
+                <p className="text-sm text-black mt-1.5 leading-relaxed">
                   Instantly clears the screen into an 8-second slow breathing ring and 4 large non-verbal tap-to-speak Malayalam cards for bus or crowd overload.
                 </p>
               </div>
@@ -688,7 +642,7 @@ export default function Home() {
                   <HeartHandshake className="w-5 h-5" />
                 </div>
                 <h4 className="font-bold text-lg text-[#0F172A]">WhatsApp Care Circle Handoff</h4>
-                <p className="text-sm text-slate-500 mt-1.5 leading-relaxed">
+                <p className="text-sm text-black mt-1.5 leading-relaxed">
                   Log triggers and what calms best in 2 taps. Share a living bilingual Care Passport with BUDS trainers, fathers, or ASHA workers in one tap.
                 </p>
               </div>
@@ -698,7 +652,7 @@ export default function Home() {
                   <Printer className="w-5 h-5" />
                 </div>
                 <h4 className="font-bold text-lg text-[#0F172A]">₹5 Printable A4 + QR Bridge</h4>
-                <p className="text-sm text-slate-500 mt-1.5 leading-relaxed">
+                <p className="text-sm text-black mt-1.5 leading-relaxed">
                   Export any routine to a print-ready A4 checklist and laminated pocket Calm Card—plus an interactive Kerala BUDS, DEIC &amp; NISH support map.
                 </p>
               </div>
@@ -716,7 +670,7 @@ export default function Home() {
                 <h2 className="font-editorial text-4xl text-[#0F172A]">
                   How Thanal supports you
                 </h2>
-                <p className="text-sm text-slate-500 mt-1">
+                <p className="text-sm text-black mt-1">
                   Step by step — a gentle flow aligned with India's RPwD Act 2016 Section 2(ze) Universal Design.
                 </p>
               </div>
@@ -742,13 +696,13 @@ export default function Home() {
                           {lang === "ml" ? item.titleMl : item.titleEn}
                         </span>
                         <ChevronDown
-                          className={`w-4 h-4 text-slate-400 transition-transform shrink-0 ${
+                          className={`w-4 h-4 text-black transition-transform shrink-0 ${
                             isOpen ? "rotate-180 text-[#0F172A]" : ""
                           }`}
                         />
                       </button>
                       {isOpen && (
-                        <div className="px-5 pb-4 text-xs sm:text-sm text-slate-500 leading-relaxed">
+                        <div className="px-5 pb-4 text-xs sm:text-sm text-black leading-relaxed">
                           {lang === "ml" ? item.bodyMl : item.bodyEn}
                         </div>
                       )}
@@ -786,7 +740,7 @@ export default function Home() {
                     <h3 className="font-bold text-lg text-[#0F172A] leading-snug">
                       {step.titleMl}
                     </h3>
-                    <p className="text-xs font-medium text-slate-500">{step.titleEn}</p>
+                    <p className="text-xs font-medium text-black">{step.titleEn}</p>
                     <div className="rounded-xl bg-amber-50/90 border border-amber-100 px-3 py-2 text-[11px] font-medium text-amber-900">
                       {lang === "ml" ? step.transitionWarningMl : step.transitionWarningEn}
                     </div>
@@ -824,32 +778,32 @@ export default function Home() {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               <blockquote className="thanal-glass-strong rounded-3xl p-6 flex flex-col justify-between gap-4">
-                <p className="text-sm text-slate-700 leading-relaxed">
+                <p className="text-sm text-black leading-relaxed">
                   "All I used to do was shout on my wife or mother when we were not able to get any
                   idea what my child needed… At times my wife used to cry, and everything was upside
                   down."
                 </p>
-                <footer className="text-xs font-semibold text-slate-400 border-t border-slate-100 pt-3">
+                <footer className="text-xs font-semibold text-black border-t border-slate-100 pt-3">
                   Indian Father (P2) · Indian Journal of Psychological Medicine (PMC8450736)
                 </footer>
               </blockquote>
 
               <blockquote className="thanal-glass-strong rounded-3xl p-6 flex flex-col justify-between gap-4">
-                <p className="text-sm text-slate-700 leading-relaxed">
+                <p className="text-sm text-black leading-relaxed">
                   "Some parents might be old and there will be only mothers at home… It is difficult
                   to bring the child on a bus and all, you know right?"
                 </p>
-                <footer className="text-xs font-semibold text-slate-400 border-t border-slate-100 pt-3">
+                <footer className="text-xs font-semibold text-black border-t border-slate-100 pt-3">
                   Kerala BUDS School Trainer 6 · Public Health Action (PMC9983811)
                 </footer>
               </blockquote>
 
               <blockquote className="thanal-glass-strong rounded-3xl p-6 flex flex-col justify-between gap-4">
-                <p className="text-sm text-slate-700 leading-relaxed">
+                <p className="text-sm text-black leading-relaxed">
                   "Sometimes when talking to people, my brain doesn't fully process or understand
                   everything immediately… People get frustrated because they think I struggle."
                 </p>
-                <footer className="text-xs font-semibold text-slate-400 border-t border-slate-100 pt-3">
+                <footer className="text-xs font-semibold text-black border-t border-slate-100 pt-3">
                   Autistic Adult · Live r/AutisticAdults Thread
                 </footer>
               </blockquote>
@@ -863,7 +817,7 @@ export default function Home() {
             </h3>
             <table className="w-full text-left text-sm border-collapse min-w-[640px]">
               <thead>
-                <tr className="text-xs uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                <tr className="text-xs uppercase tracking-wider text-black border-b border-slate-100">
                   <th className="pb-3 font-semibold">Product</th>
                   <th className="pb-3 font-semibold">Cost</th>
                   <th className="pb-3 font-semibold">Malayalam Voice + AI</th>
@@ -872,7 +826,7 @@ export default function Home() {
                   <th className="pb-3 font-semibold">₹5 A4 + QR</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-600">
+              <tbody className="divide-y divide-slate-100 text-black">
                 <tr>
                   <td className="py-3.5 font-semibold text-[#0F172A]">Avaz AAC</td>
                   <td className="py-3.5">₹2,999/yr</td>
