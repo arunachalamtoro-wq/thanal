@@ -199,6 +199,21 @@
   font-size: 112%;
 }
 
+/* Kochi Water Metro Tablet Display Mode (768px-1024px sunlit ferry kiosks & handheld tablets) */
+.thanal-tablet-mode {
+  font-size: 108%;
+}
+.thanal-tablet-mode .thanal-glass,
+.thanal-tablet-mode .thanal-glass-strong {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(15, 23, 42, 0.16);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+}
+.thanal-tablet-mode button,
+.thanal-tablet-mode a {
+  min-height: 46px;
+}
+
 @media print {
   body {
     background: #FFFFFF !important;

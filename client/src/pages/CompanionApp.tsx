@@ -81,6 +81,12 @@ export default function CompanionApp() {
   );
   const [highContrast, setHighContrast] = useState(false);
   const [largeText, setLargeText] = useState(false);
+  const [tabletMode, setTabletMode] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.innerWidth >= 768 &&
+      window.innerWidth <= 1100
+  );
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator !== "undefined" ? navigator.onLine : true
@@ -522,7 +528,7 @@ export default function CompanionApp() {
         reducedMotion ? "sahachari-reduced-motion" : ""
       } ${highContrast ? "sahachari-high-contrast" : ""} ${
         largeText ? "sahachari-large-text" : ""
-      }`}
+      } ${tabletMode ? "thanal-tablet-mode" : ""}`}
       style={{
         background: highContrast
           ? "#FFFFFF"
@@ -653,6 +659,15 @@ export default function CompanionApp() {
                           ? "Offline Demo Mode ON — routines, Calm Mode, local voice & logs work without internet!"
                           : "Back Online — syncing any local logs!"
                       );
+                    },
+                  },
+                  {
+                    label: lang === "ml" ? "വാട്ടർ മെട്രോ ടാബ്‌ലെറ്റ്" : "Water Metro Tablet Mode",
+                    active: tabletMode,
+                    toggle: () => {
+                      const next = !tabletMode;
+                      setTabletMode(next);
+                      playTapChime();
                     },
                   },
                 ].map(ctrl => (
