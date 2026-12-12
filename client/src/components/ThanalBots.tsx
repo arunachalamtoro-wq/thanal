@@ -270,7 +270,8 @@ export function ThanalBots({ lang, compact = false }: ThanalBotsProps) {
       };
       rec.onstop = async () => {
         stream.getTracks().forEach(t => t.stop());
-        const blob = new Blob(chunksRef.current, { type: mimeType });
+        const cleanMime = mimeType.split(";")[0].trim() || "audio/webm";
+        const blob = new Blob(chunksRef.current, { type: cleanMime });
         setSttStatus(lang === "ml" ? "Sarvam AI ശബ്ദം മനസ്സിലാക്കുന്നു..." : "Transcribing via Sarvam AI...");
         const reader = new FileReader();
         reader.onloadend = async () => {
@@ -282,7 +283,7 @@ export function ThanalBots({ lang, compact = false }: ThanalBotsProps) {
           try {
             const res = await transcribeMutation.mutateAsync({
               audioBase64: base64,
-              mimeType,
+              mimeType: cleanMime,
               language: lang,
             });
             if (res.text) {

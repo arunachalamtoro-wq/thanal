@@ -390,14 +390,36 @@ export const appRouter = router({
         const clientIp = ctx.req?.ip || ctx.req?.headers?.["x-forwarded-for"]?.toString() || "local";
         assertRateLimit(clientIp, "voiceSTT", 30);
         const buffer = Buffer.from(input.audioBase64, "base64");
-        const ext = input.mimeType.includes("mp4") ? "m4a" : "webm";
+        const cleanMime = input.mimeType.split(";")[0].trim() || "audio/webm";
+        const ext = cleanMime.includes("mp4")
+          ? "m4a"
+          : cleanMime.includes("mpeg") || cleanMime.includes("mp3")
+            ? "mp3"
+            : cleanMime.includes("wav")
+              ? "wav"
+              : cleanMime.includes("ogg")
+                ? "ogg"
+                : "webm";
 
         // 1. Primary STT: Sarvam AI saaras:v3 (auto Malayalam + English + Manglish)
-        const sarvamKey = process.env.SARVAM_API_KEY;
+        let sarvamKey = process.env.SARVAM_API_KEY;
+        if (!sarvamKey) {
+          try {
+            const fs = await import("fs");
+            const envText = fs.readFileSync(process.cwd() + "/.env", "utf8");
+            const m = envText.match(/^SARVAM_API_KEY=(.+)$/m);
+            if (m?.[1]) {
+              sarvamKey = m[1].trim();
+              process.env.SARVAM_API_KEY = sarvamKey;
+            }
+          } catch {
+            // ignore if .env missing
+          }
+        }
         if (sarvamKey) {
           try {
             const form = new FormData();
-            const blob = new Blob([buffer], { type: input.mimeType });
+            const blob = new Blob([buffer], { type: cleanMime });
             form.append("file", blob, `dictation.${ext}`);
             form.append("model", "saaras:v3");
             form.append("mode", "translit");
@@ -493,14 +515,14 @@ export const appRouter = router({
           kutti: {
             voice: "Kutti Studio",
             studioVoiceId: "Leda",
-            elevenVoiceId: "FGY2WhTYpPnrIDTdsKH5",
+            elevenVoiceId: "cgSgspJ2msm6clMCkdW9",
             persona:
               "You are Kutti (കുട്ടി), a cheerful Malayalam & Manglish Voice AI buddy. Reply in 1-2 warm sentences turning the user's event (like school sports day or hospital visit) into 2-3 tiny calm steps.",
           },
           thanal: {
             voice: "Thanal Studio",
             studioVoiceId: "Achird",
-            elevenVoiceId: "JBFqnCBsd6RMkjVDRZzb",
+            elevenVoiceId: "nPczCjzI2devNBz1zQrb",
             persona:
               "You are Thanal (തണൽ), a steady, trustworthy Care Guardian. Reply in 1-2 short reassuring sentences about Care Passports, WhatsApp handoffs, and privacy-protected Smart Emergency QR codes.",
           },

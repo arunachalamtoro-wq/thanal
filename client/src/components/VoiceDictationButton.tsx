@@ -33,8 +33,8 @@ export function VoiceDictationButton({
         onTranscript(data.text.trim());
         toast.success(
           lang === "ml"
-            ? "മലയാളം / English ശബ്ദം ടെക്സ്റ്റാക്കി മാറ്റി!"
-            : "Voice transcribed via Whisper AI!"
+            ? `Sarvam AI വഴി ടെക്സ്റ്റാക്കി: "${data.text.trim()}"`
+            : `Transcribed via ${data.provider || "Sarvam AI"}!`
         );
       }
       setMode("idle");
@@ -59,7 +59,9 @@ export function VoiceDictationButton({
       };
       recorder.onstop = () => {
         stream.getTracks().forEach(t => t.stop());
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        const rawMime = recorder.mimeType || "audio/webm";
+        const cleanMime = rawMime.split(";")[0].trim() || "audio/webm";
+        const blob = new Blob(chunksRef.current, { type: cleanMime });
         const reader = new FileReader();
         reader.onloadend = () => {
           const dataUrl = String(reader.result || "");
@@ -67,7 +69,7 @@ export function VoiceDictationButton({
           if (base64) {
             transcribeMutation.mutate({
               audioBase64: base64,
-              mimeType: blob.type || "audio/webm",
+              mimeType: cleanMime,
               language: lang,
             });
           } else {
@@ -160,9 +162,8 @@ export function VoiceDictationButton({
       return;
     }
 
-    if (!startBrowserSpeech()) {
-      await startWhisperRecording();
-    }
+    // Always use Sarvam AI saaras:v3 (Malayalam -> Manglish, English -> English) via MediaRecorder
+    await startWhisperRecording();
   };
 
   return (
@@ -186,13 +187,13 @@ export function VoiceDictationButton({
       <span>
         {transcribeMutation.isPending
           ? lang === "ml"
-            ? "ശബ്ദം മാറ്റുന്നു..."
-            : "Transcribing..."
+            ? "Sarvam AI ശബ്ദം മാറ്റുന്നു..."
+            : "Transcribing via Sarvam AI..."
           : recording
             ? lang === "ml"
               ? "കേൾക്കുന്നു · നിർത്തുക"
               : "Listening · Stop"
-            : label || (lang === "ml" ? "മലയാളം / English പറയൂ" : "Speak Input")}
+            : label || (lang === "ml" ? "Sarvam AI · മലയാളം / English പറയൂ" : "Speak (Sarvam AI)")}
       </span>
     </button>
   );
