@@ -36,20 +36,20 @@ export default function PrintCard() {
 
   if (!routine) {
     return (
-      <div className="min-h-screen bg-[#FAF7F2] flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white rounded-3xl border border-[#DDD5C7] p-8 text-center space-y-4 shadow-sm">
-          <p className="text-xs font-bold uppercase tracking-widest text-[#E05A3F]">
+      <div className="min-h-screen bg-[#F6F8F7] dark:bg-[#111413] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white dark:bg-[#171B1A] rounded-xl border border-[#E2E6E4] dark:border-[#2C3331] p-8 text-center space-y-4">
+          <p className="text-xs font-semibold uppercase tracking-widest text-[#BA1A1A]">
             404 · Routine Not Found
           </p>
-          <h1 className="text-2xl font-bold text-[#143D36]">
+          <h1 className="text-2xl font-semibold text-[#181C1B] dark:text-[#E6EAE8]">
             Printable Card Not Found
           </h1>
-          <p className="text-sm text-[#4C5F5A]">
+          <p className="text-sm text-[#525B58] dark:text-[#9BA5A1]">
             The routine slug <code className="px-1.5 py-0.5 rounded bg-slate-100">{slug}</code> does not exist. Choose a valid routine from Thanal before printing.
           </p>
           <Link
             href="/app"
-            className="inline-flex items-center gap-2 min-h-12 px-5 rounded-xl bg-[#1B5E53] text-white font-semibold text-sm hover:bg-[#14473E]"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#005F55] text-white font-medium text-sm hover:opacity-90"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Open Thanal Companion App</span>
@@ -73,11 +73,11 @@ export default function PrintCard() {
       : `/app?routine=${routine.slug}`;
 
   return (
-    <div className="min-h-screen bg-[#FAF7F2] py-6 px-4">
+    <div className="min-h-screen bg-[#F6F8F7] dark:bg-[#111413] py-6 px-4 text-[#181C1B] dark:text-[#E6EAE8]">
       <div className="no-print max-w-3xl mx-auto mb-6 flex flex-wrap items-center justify-between gap-3">
         <Link
           href="/app"
-          className="min-h-12 px-4 rounded-xl bg-white border border-[#DDD5C7] text-[#182623] font-semibold text-sm inline-flex items-center gap-2 hover:bg-[#E6F0EC]"
+          className="px-4 py-2 rounded-lg bg-white dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] text-[#181C1B] dark:text-[#E6EAE8] font-medium text-sm inline-flex items-center gap-2 hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Companion App</span>
@@ -99,7 +99,7 @@ export default function PrintCard() {
                 emergencyContact: passport.emergencyContact,
               })
             }
-            className="min-h-12 px-4 rounded-xl bg-[#E6F0EC] border border-[#1B5E53]/30 text-[#143D36] font-semibold text-sm inline-flex items-center gap-2 hover:bg-[#D5E6DF]"
+            className="px-4 py-2 rounded-lg bg-[#E3F2EF] dark:bg-[#0B4D45] border border-[#005F55]/25 text-[#003D36] dark:text-[#BCECE4] font-medium text-sm inline-flex items-center gap-2 hover:opacity-90"
           >
             {saveArchiveMutation.isPending ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -112,7 +112,7 @@ export default function PrintCard() {
           <button
             type="button"
             onClick={() => window.print()}
-            className="min-h-12 px-5 rounded-xl bg-[#1B5E53] text-white font-semibold text-sm inline-flex items-center gap-2 hover:bg-[#14473E]"
+            className="px-5 py-2 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] font-medium text-sm inline-flex items-center gap-2 hover:opacity-90"
           >
             <Printer className="w-4 h-4" />
             <span>Print A4 / Save PDF</span>
@@ -121,15 +121,15 @@ export default function PrintCard() {
       </div>
 
       {archivedUrl && (
-        <div className="no-print max-w-3xl mx-auto mb-4 p-4 rounded-2xl bg-[#E6F0EC] border border-[#1B5E53]/30 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm font-medium text-[#143D36]">
+        <div className="no-print max-w-3xl mx-auto mb-4 p-4 rounded-xl bg-[#E3F2EF] dark:bg-[#0B4D45] border border-[#005F55]/25 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm font-medium text-[#003D36] dark:text-[#BCECE4]">
             Cloud-archived printable card is ready to share with BUDS teachers or Akshaya centres.
           </p>
           <a
             href={archivedUrl}
             target="_blank"
             rel="noreferrer"
-            className="text-sm font-bold text-[#1B5E53] inline-flex items-center gap-1 hover:underline"
+            className="text-sm font-semibold text-[#005F55] dark:text-[#7CD6C8] inline-flex items-center gap-1 hover:underline"
           >
             <span>Open Shareable Link</span>
             <ExternalLink className="w-4 h-4" />
@@ -138,20 +138,20 @@ export default function PrintCard() {
       )}
 
       {/* A4 Print Sheet */}
-      <article className="print-sheet max-w-3xl mx-auto bg-white rounded-3xl border-2 border-[#1B5E53] p-6 sm:p-8 shadow-sm">
-        <header className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-[#E6F0EC] pb-5 mb-6">
+      <article className="print-sheet max-w-3xl mx-auto bg-white text-[#181C1B] rounded-xl border-2 border-[#005F55] p-6 sm:p-8">
+        <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E2E6E4] pb-5 mb-6">
           <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-[#1B5E53]">
+            <p className="text-xs font-semibold uppercase tracking-widest text-[#005F55]">
               Thanal · തണൽ — Printable A4 Visual Routine Strip
             </p>
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#143D36] mt-1">
+            <h1 className="text-2xl sm:text-3xl font-semibold text-[#181C1B] mt-1">
               {routine.nameMl}
             </h1>
-            <p className="text-base text-[#4C5F5A] font-medium mt-0.5">{routine.nameEn}</p>
+            <p className="text-base text-[#525B58] font-medium mt-0.5">{routine.nameEn}</p>
           </div>
-          <div className="flex flex-col items-center p-2.5 rounded-2xl bg-[#FAF7F2] border border-[#DDD5C7]">
-            <QRCodeSVG value={appUrl} size={82} fgColor="#143D36" bgColor="#FAF7F2" />
-            <span className="text-[10px] font-semibold text-[#4C5F5A] mt-1">
+          <div className="flex flex-col items-center p-2.5 rounded-xl bg-[#F6F8F7] border border-[#E2E6E4]">
+            <QRCodeSVG value={appUrl} size={82} fgColor="#005F55" bgColor="#F6F8F7" />
+            <span className="text-[10px] font-medium text-[#525B58] mt-1">
               Scan for Malayalam Voice
             </span>
           </div>
@@ -161,22 +161,22 @@ export default function PrintCard() {
           {routine.steps.map((step, idx) => (
             <div
               key={step.id}
-              className="flex items-start gap-4 p-4 rounded-2xl bg-[#FAF7F2] border border-[#DDD5C7]"
+              className="flex items-start gap-4 p-4 rounded-xl bg-[#F6F8F7] border border-[#E2E6E4]"
             >
-              <div className="w-11 h-11 rounded-full bg-[#1B5E53] text-white font-bold text-lg flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-full bg-[#005F55] text-white font-semibold text-base flex items-center justify-center shrink-0">
                 {idx + 1}
               </div>
-              <div className="w-11 h-11 rounded-xl bg-white border border-[#1B5E53]/20 text-[#1B5E53] flex items-center justify-center shrink-0">
-                <StepIcon icon={step.icon} className="w-6 h-6" />
+              <div className="w-10 h-10 rounded-lg bg-white border border-[#E2E6E4] text-[#005F55] flex items-center justify-center shrink-0">
+                <StepIcon icon={step.icon} className="w-5 h-5" />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-base font-bold text-[#143D36]">{step.titleMl}</p>
-                <p className="text-sm font-semibold text-[#2E423E] mt-0.5">{step.titleEn}</p>
-                <p className="text-xs text-[#8A4329] mt-1">
+                <p className="text-base font-semibold text-[#181C1B]">{step.titleMl}</p>
+                <p className="text-sm font-medium text-[#525B58] mt-0.5">{step.titleEn}</p>
+                <p className="text-xs text-[#005F55] mt-1">
                   {step.transitionWarningMl} · {step.transitionWarningEn}
                 </p>
               </div>
-              <div className="w-7 h-7 rounded-md border-2 border-[#1B5E53]/40 shrink-0 mt-1" />
+              <div className="w-6 h-6 rounded border-2 border-[#005F55]/40 shrink-0 mt-1" />
             </div>
           ))}
         </section>

@@ -53,6 +53,32 @@
   --border: #E5E7EB;
   --input: #E5E7EB;
   --ring: #2563EB;
+  /* Stitch Calm AI Companion Tokens (Light) */
+  --stitch-surface: #FFFFFF;
+  --stitch-surface-low: #F6F8F7;
+  --stitch-surface-container: #EFF2F0;
+  --stitch-on-surface: #181C1B;
+  --stitch-on-surface-variant: #525B58;
+  --stitch-outline: #C6CECB;
+  --stitch-outline-variant: #E2E6E4;
+  --stitch-primary: #005F55;
+  --stitch-on-primary: #FFFFFF;
+  --stitch-primary-container: #E3F2EF;
+  --stitch-on-primary-container: #003D36;
+}
+
+.dark {
+  --stitch-surface: #111413;
+  --stitch-surface-low: #171B1A;
+  --stitch-surface-container: #1E2321;
+  --stitch-on-surface: #E6EAE8;
+  --stitch-on-surface-variant: #9BA5A1;
+  --stitch-outline: #3C4542;
+  --stitch-outline-variant: #2C3331;
+  --stitch-primary: #7CD6C8;
+  --stitch-on-primary: #00332D;
+  --stitch-primary-container: #0B4D45;
+  --stitch-on-primary-container: #BCECE4;
 }
 
 @layer base {

@@ -6,9 +6,9 @@ import { QrPassportScanner } from "@/components/QrPassportScanner";
 import { SmartQrPassportPanel } from "@/components/SmartQrPassportPanel";
 import { SocialStoryCoach } from "@/components/SocialStoryCoach";
 import { StepIcon } from "@/components/StepIcon";
-import { ThanalBots } from "@/components/ThanalBots";
-import { ThanalFooter } from "@/components/ThanalFooter";
+import { BotId, STITCH_BOTS, ThanalBots } from "@/components/ThanalBots";
 import { VoiceDictationButton } from "@/components/VoiceDictationButton";
+import { useTheme } from "@/contexts/ThemeContext";
 import { gsap, prefersReducedMotion, useGSAP } from "@/lib/gsapSetup";
 import {
   isSoundEnabled,
@@ -41,49 +41,97 @@ import {
 import {
   ArrowLeft,
   ArrowRight,
+  Bot,
   CheckCircle2,
+  ChevronDown,
   CloudUpload,
+  Contrast,
   Copy,
   ExternalLink,
   HeartHandshake,
-  Home as HomeIcon,
-  Keyboard,
-  Languages,
+  HelpCircle,
   Loader2,
-  MapPin,
-  MessageCircle,
+  Map as MapIcon,
+  Menu,
+  MessageSquare,
+  Mic,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Phone,
+  PlusSquare,
   Printer,
   RotateCcw,
-  ShieldAlert,
-  SlidersHorizontal,
+  Route as RouteIcon,
+  Search,
+  Settings as SettingsIcon,
+  ShieldCheck,
   Sparkles,
   Trash2,
+  Users,
   Volume2,
   Wifi,
   WifiOff,
+  X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Link, useSearch } from "wouter";
 
-type AppTab = "guide" | "bots" | "builder" | "care" | "map";
+type AppTab =
+  | "chat"
+  | "guide"
+  | "bots"
+  | "builder"
+  | "care"
+  | "map"
+  | "settings"
+  | "help";
+
+const VALID_TABS: AppTab[] = [
+  "chat",
+  "guide",
+  "bots",
+  "builder",
+  "care",
+  "map",
+  "settings",
+  "help",
+];
+
+function isValidTab(val: string | null): val is AppTab {
+  return Boolean(val && VALID_TABS.includes(val as AppTab));
+}
 
 export default function CompanionApp() {
+  const { theme, toggleTheme } = useTheme();
   const [lang, setLang] = useState<Language>(() => loadPreferredLang());
   const searchString = useSearch();
   const [tab, setTab] = useState<AppTab>(() => {
     if (typeof window !== "undefined") {
       const q = new URLSearchParams(window.location.search).get("tab");
-      if (q === "builder" || q === "care" || q === "map" || q === "guide" || q === "bots") return q;
+      if (isValidTab(q)) return q;
     }
     return "guide";
   });
 
-  // Sync deep-link ?tab=... & ?routine=... query params whenever route search changes
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [chatInitialBot, setChatInitialBot] = useState<BotId | null>(null);
+  const [newChatTrigger, setNewChatTrigger] = useState(0);
+  const [autoPlayVoice, setAutoPlayVoice] = useState(true);
+  const [helpSearch, setHelpSearch] = useState("");
+  const [mapDistrictFilter, setMapDistrictFilter] = useState<
+    "all" | "kochi" | "tvm"
+  >("all");
+  const [guideSubTool, setGuideSubTool] = useState<"none" | "story" | "vision">(
+    "none"
+  );
+
+  // Sync deep-link ?tab=... & ?routine=... query params
   useEffect(() => {
     const params = new URLSearchParams(searchString);
     const qTab = params.get("tab");
-    if (qTab === "builder" || qTab === "care" || qTab === "map" || qTab === "guide" || qTab === "bots") {
+    if (isValidTab(qTab)) {
       setTab(qTab);
     }
     const qRoutine = params.get("routine");
@@ -93,20 +141,16 @@ export default function CompanionApp() {
       setCompleted(false);
     }
   }, [searchString]);
+
   const [calmOpen, setCalmOpen] = useState(false);
-  const [sensoryOpen, setSensoryOpen] = useState(false);
   const [soundOn, setSoundOn] = useState(() => isSoundEnabled());
   const [reducedMotion, setReducedMotion] = useState(
-    () => typeof window !== "undefined" && localStorage.getItem("sahachari_reduced_motion") === "true"
+    () =>
+      typeof window !== "undefined" &&
+      localStorage.getItem("sahachari_reduced_motion") === "true"
   );
   const [highContrast, setHighContrast] = useState(false);
   const [largeText, setLargeText] = useState(false);
-  const [tabletMode, setTabletMode] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      window.innerWidth >= 768 &&
-      window.innerWidth <= 1100
-  );
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [autoFlow, setAutoFlow] = useState(false);
   const [isOnline, setIsOnline] = useState(() =>
@@ -114,20 +158,26 @@ export default function CompanionApp() {
   );
   const [simulateOffline, setSimulateOffline] = useState(false);
   const effectiveOnline = isOnline && !simulateOffline;
-  const [pendingSyncLogs, setPendingSyncLogs] = useState<TriggerLogItem[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const raw = localStorage.getItem("thanal_pending_sync_logs");
-      return raw ? (JSON.parse(raw) as TriggerLogItem[]) : [];
-    } catch {
-      return [];
+  const [pendingSyncLogs, setPendingSyncLogs] = useState<TriggerLogItem[]>(
+    () => {
+      if (typeof window === "undefined") return [];
+      try {
+        const raw = localStorage.getItem("thanal_pending_sync_logs");
+        return raw ? (JSON.parse(raw) as TriggerLogItem[]) : [];
+      } catch {
+        return [];
+      }
     }
-  });
-  const [visualMode, setVisualMode] = useState<"icons" | "text-voice" | "large-buttons">("icons");
+  );
+  const [visualMode, setVisualMode] = useState<
+    "icons" | "text-voice" | "large-buttons"
+  >("icons");
 
   const stepCardRef = useRef<HTMLDivElement>(null);
 
-  const [routines, setRoutines] = useState<RoutineItem[]>(() => loadLocalRoutines());
+  const [routines, setRoutines] = useState<RoutineItem[]>(() =>
+    loadLocalRoutines()
+  );
   const [selectedSlug, setSelectedSlug] = useState<string>(() => {
     if (typeof window !== "undefined") {
       const q = new URLSearchParams(window.location.search).get("routine");
@@ -142,7 +192,9 @@ export default function CompanionApp() {
   const [aiContext, setAiContext] = useState<RoutineContext>("transit");
 
   const [logs, setLogs] = useState<TriggerLogItem[]>(() => loadLocalLogs());
-  const [passport, setPassport] = useState<CarePassportData>(() => loadLocalPassport());
+  const [passport, setPassport] = useState<CarePassportData>(() =>
+    loadLocalPassport()
+  );
   const [triggerChoice, setTriggerChoice] = useState(TRIGGER_OPTIONS[0].en);
   const [calmerChoice, setCalmerChoice] = useState(CALMER_OPTIONS[0].en);
   const [logContext, setLogContext] = useState<RoutineContext>("school");
@@ -188,6 +240,37 @@ export default function CompanionApp() {
     };
   }, []);
 
+  const addLogMutation = trpc.care.addLog.useMutation({
+    onSuccess: item => {
+      const next = [item, ...logs];
+      setLogs(next);
+      saveLocalLogs(next);
+      setLogNote("");
+      utils.care.listLogs.invalidate();
+      toast.success(
+        lang === "ml"
+          ? "വിവരങ്ങൾ കെയർ പാസ്‌പോർട്ടിൽ ചേർത്തു!"
+          : "Logged to Living Care Passport!"
+      );
+    },
+    onError: () => {
+      const offlineItem: TriggerLogItem = {
+        triggerTag: triggerChoice,
+        calmerTag: calmerChoice,
+        effectiveness,
+        context: logContext,
+        loggedBy,
+        note: logNote,
+        createdAt: new Date().toISOString(),
+      };
+      const next = [offlineItem, ...logs];
+      setLogs(next);
+      saveLocalLogs(next);
+      setLogNote("");
+      toast.success("Saved locally (offline mode)");
+    },
+  });
+
   // Auto-sync locally queued trigger logs when connectivity returns
   useEffect(() => {
     if (!effectiveOnline || pendingSyncLogs.length === 0) return;
@@ -214,18 +297,26 @@ export default function CompanionApp() {
             : `Synced ${queue.length} offline trigger log(s) to cloud!`
         );
       })
-      .catch(() => {
-        // Keep local logs safe even if sync retries later
-      });
+      .catch(() => {});
   }, [effectiveOnline]);
 
-  const buildOfflineFallbackRoutine = (promptText: string, ctx: RoutineContext): RoutineItem => {
+  const buildOfflineFallbackRoutine = (
+    promptText: string,
+    ctx: RoutineContext
+  ): RoutineItem => {
     const lower = promptText.toLowerCase();
-    const isSportsDay = lower.includes("sports") || lower.includes("day") || lower.includes("സ്പോർട്സ്");
+    const isSportsDay =
+      lower.includes("sports") ||
+      lower.includes("day") ||
+      lower.includes("സ്പോർട്സ്");
     return {
       slug: `offline-${Date.now().toString(36)}`,
-      nameEn: isSportsDay ? "School Sports Day Preparation" : promptText.slice(0, 64),
-      nameMl: isSportsDay ? "സ്കൂൾ സ്പോർട്സ് ഡേ തയ്യാറെടുപ്പ്" : promptText.slice(0, 64),
+      nameEn: isSportsDay
+        ? "School Sports Day Preparation"
+        : promptText.slice(0, 64),
+      nameMl: isSportsDay
+        ? "സ്കൂൾ സ്പോർട്സ് ഡേ തയ്യാറെടുപ്പ്"
+        : promptText.slice(0, 64),
       context: ctx,
       createdBy: "offline-fallback",
       createdAt: new Date().toISOString(),
@@ -236,15 +327,18 @@ export default function CompanionApp() {
               titleEn: "Pack water bottle, cap, and ear defenders tonight",
               titleMl: "വെള്ളക്കുപ്പി, തൊപ്പി, ഹെഡ്ഫോൺ എന്നിവ ബാഗിൽ വെക്കാം",
               icon: "bag",
-              transitionWarningEn: "Seeing the items ready tonight makes morning calmer.",
-              transitionWarningMl: "സാധനങ്ങൾ മുൻകൂട്ടി തയ്യാറാക്കിയാൽ രാവിലെ ടെൻഷൻ കുറയും.",
+              transitionWarningEn:
+                "Seeing the items ready tonight makes morning calmer.",
+              transitionWarningMl:
+                "സാധനങ്ങൾ മുൻകൂട്ടി തയ്യാറാക്കിയാൽ രാവിലെ ടെൻഷൻ കുറയും.",
             },
             {
               id: "off-2",
               titleEn: "Expect whistles, claps, and loud announcements",
               titleMl: "വിസിൽ ശബ്ദവും കൈയടിയും ഉണ്ടാകാം — പേടിക്കേണ്ട",
               icon: "headphones",
-              transitionWarningEn: "Put on headphones anytime the ground feels too loud.",
+              transitionWarningEn:
+                "Put on headphones anytime the ground feels too loud.",
               transitionWarningMl: "ശബ്ദം കൂടുമ്പോൾ ഹെഡ്ഫോൺ വെക്കാം.",
             },
             {
@@ -252,16 +346,20 @@ export default function CompanionApp() {
               titleEn: "Find your quiet shade spot with your teacher",
               titleMl: "ടീച്ചറുടെ കൂടെ തണലുള്ള ശാന്തമായ സ്ഥലം കണ്ടെത്താം",
               icon: "seat",
-              transitionWarningEn: "You can take a 2-minute quiet break whenever needed.",
-              transitionWarningMl: "ആവശ്യമുള്ളപ്പോൾ 2 മിനിറ്റ് ശാന്തമായി ഇരിക്കാം.",
+              transitionWarningEn:
+                "You can take a 2-minute quiet break whenever needed.",
+              transitionWarningMl:
+                "ആവശ്യമുള്ളപ്പോൾ 2 മിനിറ്റ് ശാന്തമായി ഇരിക്കാം.",
             },
             {
               id: "off-4",
               titleEn: "Sip water and return home calmly",
               titleMl: "വെള്ളം കുടിച്ച് സന്തോഷത്തോടെ വീട്ടിലേക്ക് മടങ്ങാം",
               icon: "water",
-              transitionWarningEn: "Well done! You handled a big school day calmly.",
-              transitionWarningMl: "വളരെ നന്നായി ചെയ്തു! ഇനി വീട്ടിൽ വിശ്രമിക്കാം.",
+              transitionWarningEn:
+                "Well done! You handled a big school day calmly.",
+              transitionWarningMl:
+                "വളരെ നന്നായി ചെയ്തു! ഇനി വീട്ടിൽ വിശ്രമിക്കാം.",
             },
           ]
         : [
@@ -320,19 +418,49 @@ export default function CompanionApp() {
 
   const currentStep = activeRoutine?.steps[stepIdx];
 
+  const handleNextStep = () => {
+    if (!activeRoutine) return;
+    playTapChime();
+    if (stepIdx < activeRoutine.steps.length - 1) {
+      setStepIdx(i => i + 1);
+      setCompleted(false);
+    } else {
+      playRoutineReady();
+      setCompleted(true);
+    }
+  };
+
+  // Auto-speak current step on change when Auto-Voice is on
+  useEffect(() => {
+    if (tab !== "guide" || !autoSpeak || !currentStep || completed) return;
+    const textToRead =
+      lang === "ml"
+        ? `${currentStep.titleMl}. ${currentStep.transitionWarningMl}`
+        : `${currentStep.titleEn}. ${currentStep.transitionWarningEn}`;
+    speakText(textToRead, lang);
+  }, [stepIdx, selectedSlug, tab, autoSpeak, completed, lang]);
+
+  // Auto-Flow timer: automatically advances to next step after reading
+  useEffect(() => {
+    if (tab !== "guide" || !autoFlow || !activeRoutine || completed) return;
+    const timer = setTimeout(() => {
+      handleNextStep();
+    }, 6500);
+    return () => clearTimeout(timer);
+  }, [tab, autoFlow, stepIdx, selectedSlug, completed]);
+
   // Sensory-safe GSAP transition on step / tab change
   useGSAP(
     () => {
       if (!stepCardRef.current || reducedMotion || prefersReducedMotion()) return;
       gsap.fromTo(
         stepCardRef.current,
-        { opacity: 0.25, y: 16, scale: 0.985 },
+        { opacity: 0.35, y: 12 },
         {
           opacity: 1,
           y: 0,
-          scale: 1,
-          duration: 0.45,
-          ease: "sahachariCalm",
+          duration: 0.35,
+          ease: "power2.out",
           clearProps: "transform,opacity",
         }
       );
@@ -340,12 +468,22 @@ export default function CompanionApp() {
     { dependencies: [stepIdx, selectedSlug, completed, tab] }
   );
 
+  // Global keyboard shortcuts: ⌘K for New Chat, C for Calm Mode, Arrows/V for Guide
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setChatInitialBot(null);
+        setNewChatTrigger(n => n + 1);
+        setTab("chat");
+        return;
+      }
       const target = e.target as HTMLElement | null;
       if (
         target &&
-        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT")
       ) {
         return;
       }
@@ -374,7 +512,10 @@ export default function CompanionApp() {
   const generateMutation = trpc.routines.generateAI.useMutation({
     onSuccess: data => {
       playRoutineReady();
-      const updated = [data.routine, ...routines.filter(r => r.slug !== data.routine.slug)];
+      const updated = [
+        data.routine,
+        ...routines.filter(r => r.slug !== data.routine.slug),
+      ];
       setRoutines(updated);
       saveLocalRoutines(updated);
       setSelectedSlug(data.routine.slug);
@@ -392,7 +533,7 @@ export default function CompanionApp() {
     onError: () => {
       toast.error(
         lang === "ml"
-          ? "ഇപ്പോൾ ഓഫ്‌ലൈൻ ആണ്. പ്രീ-ലോഡ് ചെയ്ത റൂട്ടീനുകൾ ഉപയോഗിക്കാം."
+          ? "ഇപ്പോൾ ഓഫ്‌ലൈൻ ആണ്. ഓഫ്‌ലൈൻ റൂട്ടീൻ തയ്യാറാക്കാം."
           : "Offline right now — preset routines remain ready to use."
       );
     },
@@ -409,36 +550,9 @@ export default function CompanionApp() {
         setCompleted(false);
       }
       utils.routines.list.invalidate();
-      toast.success(lang === "ml" ? "റൂട്ടീൻ നീക്കം ചെയ്തു" : "Custom routine removed");
-    },
-  });
-
-  const addLogMutation = trpc.care.addLog.useMutation({
-    onSuccess: item => {
-      const next = [item, ...logs];
-      setLogs(next);
-      saveLocalLogs(next);
-      setLogNote("");
-      utils.care.listLogs.invalidate();
       toast.success(
-        lang === "ml" ? "വിവരങ്ങൾ കെയർ പാസ്‌പോർട്ടിൽ ചേർത്തു!" : "Logged to Living Care Passport!"
+        lang === "ml" ? "റൂട്ടീൻ നീക്കം ചെയ്തു" : "Custom routine removed"
       );
-    },
-    onError: () => {
-      const offlineItem: TriggerLogItem = {
-        triggerTag: triggerChoice,
-        calmerTag: calmerChoice,
-        effectiveness,
-        context: logContext,
-        loggedBy,
-        note: logNote,
-        createdAt: new Date().toISOString(),
-      };
-      const next = [offlineItem, ...logs];
-      setLogs(next);
-      saveLocalLogs(next);
-      setLogNote("");
-      toast.success("Saved locally (offline mode)");
     },
   });
 
@@ -446,7 +560,9 @@ export default function CompanionApp() {
     onSuccess: data => {
       setPassport(data);
       saveLocalPassport(data);
-      toast.success(lang === "ml" ? "കെയർ പാസ്‌പോർട്ട് സേവ് ചെയ്തു" : "Care Passport saved");
+      toast.success(
+        lang === "ml" ? "കെയർ പാസ്‌പോർട്ട് സേവ് ചെയ്തു" : "Care Passport saved"
+      );
     },
     onError: () => {
       saveLocalPassport(passport);
@@ -464,7 +580,9 @@ export default function CompanionApp() {
       );
     },
     onError: () => {
-      toast.error("Cloud archive requires internet. Direct A4 printing works offline.");
+      toast.error(
+        "Cloud archive requires internet. Direct A4 printing works offline."
+      );
     },
   });
 
@@ -490,7 +608,6 @@ export default function CompanionApp() {
       .map(([tag]) => tag);
   }, [logs]);
 
-  // Priority 3: Observation-based Trigger Intelligence (strictly non-diagnostic)
   const triggerInsight = useMemo(() => {
     if (logs.length === 0) return null;
     const triggerCounts = new Map<string, number>();
@@ -519,341 +636,982 @@ export default function CompanionApp() {
     return `Thanal (തണൽ) Care Handoff (${passport.displayName})\n• Communication: ${passport.communicationStyleEn}\n• Key Triggers: ${topTriggers.join(", ") || "Sudden loud noise"}\n• What Calms Best: ${topCalmers.join(", ") || "2-minute warning, water"}${latest ? `\n• Latest Note (${latest.loggedBy}): ${latest.note || latest.calmerTag}` : ""}\n• Contact: ${passport.emergencyContact}`;
   }, [lang, passport, topTriggers, topCalmers, logs]);
 
-  const handleNextStep = () => {
-    if (!activeRoutine) return;
-    if (stepIdx + 1 < activeRoutine.steps.length) {
-      playTapChime();
-      const nextIdx = stepIdx + 1;
-      setStepIdx(nextIdx);
-      const nextStep = activeRoutine.steps[nextIdx];
-      if (autoSpeak) {
-        speakText(lang === "ml" ? nextStep.titleMl : nextStep.titleEn, lang);
-      }
-    } else {
+  const handleGenerateRoutine = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = aiPrompt.trim();
+    if (!trimmed) return;
+    if (!effectiveOnline) {
+      const offlineRoutine = buildOfflineFallbackRoutine(trimmed, aiContext);
+      const updated = [offlineRoutine, ...routines];
+      setRoutines(updated);
+      saveLocalRoutines(updated);
+      setSelectedSlug(offlineRoutine.slug);
+      setStepIdx(0);
+      setCompleted(false);
+      setAiPrompt("");
+      setTab("guide");
       playRoutineReady();
-      setCompleted(true);
-      if (autoSpeak) {
-        speakText(
-          lang === "ml"
-            ? "വളരെ നന്നായി ചെയ്തു! എല്ലാ പടികളും പൂർത്തിയായി."
-            : "Well done! All steps complete.",
-          lang
-        );
-      }
+      toast.success("Created offline fallback routine!");
+      return;
     }
+    generateMutation.mutate({ prompt: trimmed, context: aiContext });
   };
 
-  // Hands-free Auto-Guide Flow: speaks current step aloud & smoothly advances to the next step
-  useEffect(() => {
-    if (!autoFlow || tab !== "guide" || completed || !activeRoutine) return;
-    const step = activeRoutine.steps[stepIdx];
-    if (!step) return;
-    speakText(
-      lang === "ml"
-        ? `${step.titleMl}. ${step.transitionWarningMl}`
-        : `${step.titleEn}. ${step.transitionWarningEn}`,
-      lang
-    );
-    const timer = window.setTimeout(() => {
-      if (stepIdx + 1 < activeRoutine.steps.length) {
-        playTapChime();
-        setStepIdx(i => i + 1);
-      } else {
-        playRoutineReady();
-        setCompleted(true);
-        setAutoFlow(false);
-      }
-    }, 6500);
-    return () => window.clearTimeout(timer);
-  }, [autoFlow, tab, completed, stepIdx, activeRoutine, lang]);
+  const handleAddTriggerLog = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!effectiveOnline) {
+      const offlineItem: TriggerLogItem = {
+        triggerTag: triggerChoice,
+        calmerTag: calmerChoice,
+        effectiveness,
+        context: logContext,
+        loggedBy,
+        note: logNote,
+        createdAt: new Date().toISOString(),
+      };
+      const nextLogs = [offlineItem, ...logs];
+      setLogs(nextLogs);
+      saveLocalLogs(nextLogs);
+      const nextQueue = [...pendingSyncLogs, offlineItem];
+      setPendingSyncLogs(nextQueue);
+      localStorage.setItem(
+        "thanal_pending_sync_logs",
+        JSON.stringify(nextQueue)
+      );
+      setLogNote("");
+      toast.success("Saved offline — will auto-sync when online!");
+      return;
+    }
+    addLogMutation.mutate({
+      triggerTag: triggerChoice,
+      calmerTag: calmerChoice,
+      effectiveness,
+      context: logContext,
+      loggedBy,
+      note: logNote,
+    });
+  };
 
-  return (
-    <div
-      className={`relative min-h-screen text-[#0F172A] flex flex-col overflow-x-hidden ${
-        reducedMotion ? "sahachari-reduced-motion" : ""
-      } ${highContrast ? "sahachari-high-contrast" : ""} ${
-        largeText ? "sahachari-large-text" : ""
-      } ${tabletMode ? "thanal-tablet-mode" : ""}`}
-      style={{
-        background: highContrast
-          ? "#FFFFFF"
-          : "radial-gradient(ellipse at 12% 8%, rgba(191, 219, 254, 0.45) 0%, transparent 48%), radial-gradient(ellipse at 88% 14%, rgba(221, 214, 254, 0.45) 0%, transparent 48%), radial-gradient(ellipse at 50% 92%, rgba(167, 243, 208, 0.35) 0%, #FFFFFF 60%)",
-      }}
-    >
-      {/* Frosted Glass Companion Top Bar */}
-      <header className="sticky top-2 z-30 max-w-5xl w-[calc(100%-1.5rem)] mx-auto thanal-liquid-glass rounded-3xl mt-2">
-        <div className="max-w-5xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
-          <Link href="/" className="flex items-center gap-2.5">
+  const navItems: {
+    id: AppTab;
+    labelEn: string;
+    labelMl: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    { id: "chat", labelEn: "Chat", labelMl: "ചാറ്റ്", icon: MessageSquare },
+    {
+      id: "guide",
+      labelEn: "Transition Guide",
+      labelMl: "വഴികാട്ടി",
+      icon: RouteIcon,
+    },
+    {
+      id: "bots",
+      labelEn: "3D Bots & Talk",
+      labelMl: "3D സഹായികൾ",
+      icon: Bot,
+    },
+    {
+      id: "builder",
+      labelEn: "AI Builder + Voice",
+      labelMl: "AI ബിൽഡർ",
+      icon: Mic,
+    },
+    {
+      id: "care",
+      labelEn: "Care Circle",
+      labelMl: "കെയർ സർക്കിൾ",
+      icon: Users,
+    },
+    {
+      id: "map",
+      labelEn: "Print & Kerala Map",
+      labelMl: "പ്രിന്റ് & മാപ്പ്",
+      icon: MapIcon,
+    },
+  ];
+
+  const pageMeta: Record<AppTab, { titleEn: string; titleMl: string; badge: string }> = {
+    chat: { titleEn: "THANAL Chat", titleMl: "തണൽ ചാറ്റ്", badge: "Auto Select" },
+    guide: {
+      titleEn: "Transition Guide",
+      titleMl: "വഴികാട്ടി",
+      badge: activeRoutine
+        ? `${stepIdx + 1} / ${activeRoutine.steps.length}`
+        : "Routine",
+    },
+    bots: {
+      titleEn: "3D Bots & Talk",
+      titleMl: "3D സഹായികൾ",
+      badge: "4 Companions",
+    },
+    builder: {
+      titleEn: "AI Builder + Voice",
+      titleMl: "AI ബിൽഡർ",
+      badge: "Sarvam AI",
+    },
+    care: {
+      titleEn: "Care Circle",
+      titleMl: "കെയർ സർക്കിൾ",
+      badge: "Privacy Protected",
+    },
+    map: {
+      titleEn: "Print & Kerala Map",
+      titleMl: "പ്രിന്റ് & മാപ്പ്",
+      badge: "₹5 A4 & Map",
+    },
+    settings: {
+      titleEn: "Settings",
+      titleMl: "സെറ്റിംഗുകൾ",
+      badge: "Workspace",
+    },
+    help: {
+      titleEn: "Help & Support",
+      titleMl: "സഹായം",
+      badge: "DISHA 1056",
+    },
+  };
+
+  const initials = (passport.displayName || "TH")
+    .replace(/[^A-Za-z\s]/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(w => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase() || "TH";
+
+  const selectTab = (next: AppTab) => {
+    setTab(next);
+    setMobileMenuOpen(false);
+    playTapChime();
+  };
+
+  const openBotInChat = (botId: BotId) => {
+    setChatInitialBot(botId);
+    setTab("chat");
+    setMobileMenuOpen(false);
+  };
+
+  const sidebarContent = (isMobile = false) => (
+    <div className="flex flex-col justify-between h-full">
+      <div className="p-3.5 flex flex-col gap-3">
+        {/* Brand Row */}
+        <div className="flex items-center justify-between gap-2 px-1">
+          <Link
+            href="/"
+            className="flex items-center gap-2.5 min-w-0 group"
+            title="Return to THANAL Homepage"
+          >
             <img
-              src="/manus-storage/public/async-images/VRku7a1Rkq5Wn1Y9YT2Pe8/image-3.webp"
-              alt="Thanal"
-              className="w-8 h-8 rounded-lg object-contain"
+              src="/assets/stitch/logo.png"
+              alt="THANAL logo"
+              className="w-7 h-7 object-contain shrink-0 rounded"
             />
-            <div>
-              <div className="font-display font-bold text-base sm:text-lg leading-none text-[#0F172A]">
-                Thanal <span className="text-[#2563EB]">· തണൽ</span>
-              </div>
-              <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
-                {effectiveOnline ? (
-                  <>
-                    <Wifi className="w-3 h-3 text-emerald-600" />
-                    <span>{lang === "ml" ? "ഓൺലൈൻ + ഓഫ്‌ലൈൻ തയ്യാർ" : "Synced · Offline Ready"}</span>
-                  </>
-                ) : (
-                  <>
-                    <WifiOff className="w-3 h-3 text-[#E05A3F]" />
-                    <span className="font-bold text-[#E05A3F]">
-                      {lang === "ml" ? "ഓഫ്‌ലൈൻ ഡെമോ മോഡ്" : "Offline Demo Mode"}
-                      {pendingSyncLogs.length > 0 ? ` · ${pendingSyncLogs.length} pending sync` : ""}
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
-          </Link>
-
-          <div className="flex items-center gap-2">
-            <AuthControl lang={lang} />
-            <button
-              type="button"
-              onClick={() => setSensoryOpen(s => !s)}
-              aria-expanded={sensoryOpen}
-              className={`min-h-10 px-3 rounded-full border text-xs font-semibold flex items-center gap-1.5 transition-colors ${
-                sensoryOpen
-                  ? "bg-blue-50 border-[#2563EB] text-[#2563EB]"
-                  : "bg-white/80 border-slate-200 text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              <SlidersHorizontal className="w-4 h-4 text-[#2563EB]" />
-              <span className="hidden sm:inline">
-                {lang === "ml" ? "സെൻസറി ക്രമീകരണം" : "Sensory Comfort"}
+            {(!sidebarCollapsed || isMobile) && (
+              <span className="text-[17px] font-semibold tracking-tight text-[#181C1B] dark:text-[#E6EAE8] truncate">
+                THANAL
               </span>
-            </button>
-
+            )}
+          </Link>
+          {isMobile ? (
             <button
               type="button"
-              onClick={toggleLang}
-              className="min-h-10 px-3 rounded-full bg-white/80 border border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 flex items-center gap-1.5 hover:bg-slate-50"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="Close navigation"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-[#525B58] dark:text-[#9BA5A1] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
             >
-              <Languages className="w-4 h-4 text-[#2563EB]" />
-              <span>{lang === "ml" ? "English" : "മലയാളം"}</span>
+              <X className="w-4 h-4" />
             </button>
-
+          ) : (
             <button
               type="button"
-              onClick={() => {
-                playCalmBell();
-                setCalmOpen(true);
-              }}
-              className="min-h-10 px-4 rounded-full bg-[#E05A3F] text-white font-bold text-xs sm:text-sm flex items-center gap-1.5 hover:bg-[#C94B32] shadow-sm"
+              onClick={() => setSidebarCollapsed(c => !c)}
+              aria-label="Toggle sidebar"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-[#525B58] dark:text-[#9BA5A1] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
             >
-              <ShieldAlert className="w-4 h-4" />
-              <span>{lang === "ml" ? "ശാന്തമാകൂ" : "Calm Mode"}</span>
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="w-4 h-4" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" />
+              )}
             </button>
-          </div>
+          )}
         </div>
 
-        {/* Live Universal Design Sensory Preferences Bar */}
-        {sensoryOpen && (
-          <div className="bg-blue-50/80 backdrop-blur-md border-t border-blue-100">
-            <div className="max-w-5xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-bold text-[#0F172A] mr-1">
-                  RPwD Universal Design:
-                </span>
-                {[
-                  {
-                    label: lang === "ml" ? "ചലനം കുറയ്ക്കുക" : "Reduced Motion",
-                    active: reducedMotion,
-                    toggle: toggleReducedMotion,
-                  },
-                  {
-                    label: lang === "ml" ? "ഉയർന്ന കോൺട്രാസ്റ്റ്" : "High Contrast",
-                    active: highContrast,
-                    toggle: () => setHighContrast(v => !v),
-                  },
-                  {
-                    label: lang === "ml" ? "വലിയ അക്ഷരങ്ങൾ" : "Large Text",
-                    active: largeText,
-                    toggle: () => setLargeText(v => !v),
-                  },
-                  {
-                    label: lang === "ml" ? "സ്വയം വായിക്കുക" : "Auto-Speak Steps",
-                    active: autoSpeak,
-                    toggle: () => setAutoSpeak(v => !v),
-                  },
-                  {
-                    label: lang === "ml" ? "ശബ്ദവും വൈബ്രേഷനും" : "Sound & Haptics",
-                    active: soundOn,
-                    toggle: () => {
-                      const next = !soundOn;
-                      setSoundOn(next);
-                      setSoundEnabled(next);
-                      if (next) playTapChime();
-                    },
-                  },
-                  {
-                    label: lang === "ml" ? "ഓഫ്‌ലൈൻ ഡെമോ" : "Offline Demo Mode",
-                    active: simulateOffline,
-                    toggle: () => {
-                      const next = !simulateOffline;
-                      setSimulateOffline(next);
-                      playTapChime();
-                      toast.info(
-                        next
-                          ? "Offline Demo Mode ON — routines, Calm Mode, local voice & logs work without internet!"
-                          : "Back Online — syncing any local logs!"
-                      );
-                    },
-                  },
-                  {
-                    label: lang === "ml" ? "വാട്ടർ മെട്രോ ടാബ്‌ലെറ്റ്" : "Water Metro Tablet Mode",
-                    active: tabletMode,
-                    toggle: () => {
-                      const next = !tabletMode;
-                      setTabletMode(next);
-                      playTapChime();
-                    },
-                  },
-                ].map(ctrl => (
-                  <button
-                    key={ctrl.label}
-                    type="button"
-                    onClick={ctrl.toggle}
-                    className={`min-h-8 px-3 rounded-full font-semibold border transition-colors ${
-                      ctrl.active
-                        ? "bg-[#111111] text-white border-[#111111]"
-                        : "bg-white text-slate-700 border-slate-200"
-                    }`}
-                  >
-                    {ctrl.label}: {ctrl.active ? "ON" : "OFF"}
-                  </button>
-                ))}
-              </div>
-              <span className="text-[11px] text-slate-600 flex items-center gap-1 font-medium">
-                <Keyboard className="w-3.5 h-3.5 text-[#2563EB]" />
-                Keys: ← / → Step · V Voice · C Calm
+        {/* New Chat Button (⌘K) */}
+        <button
+          type="button"
+          onClick={() => {
+            setChatInitialBot(null);
+            setNewChatTrigger(n => n + 1);
+            selectTab("chat");
+          }}
+          className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-[#181C1B] dark:text-[#E6EAE8] text-sm font-medium hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321] transition-colors"
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <PlusSquare className="w-4 h-4 text-[#005F55] dark:text-[#7CD6C8] shrink-0" />
+            {(!sidebarCollapsed || isMobile) && (
+              <span className="truncate">
+                {lang === "ml" ? "പുതിയ ചാറ്റ്" : "New chat"}
               </span>
-            </div>
-          </div>
-        )}
+            )}
+          </span>
+          {(!sidebarCollapsed || isMobile) && (
+            <span className="text-[11px] font-mono text-[#525B58] dark:text-[#9BA5A1]">
+              ⌘K
+            </span>
+          )}
+        </button>
 
-        {/* Frosted Pill Navigation Tabs */}
-        <nav className="max-w-5xl mx-auto px-4 py-2 flex gap-2 overflow-x-auto">
-          {[
-            { id: "guide" as const, icon: HomeIcon, ml: "അടുത്ത പടി", en: "Transition Guide" },
-            { id: "bots" as const, icon: Sparkles, ml: "3D സഹായികൾ", en: "3D Bots & Talk" },
-            { id: "builder" as const, icon: Sparkles, ml: "AI റൂട്ടീൻ", en: "AI Builder + Voice" },
-            { id: "care" as const, icon: HeartHandshake, ml: "കെയർ ഹാൻഡ്ഓഫ്", en: "Care Circle" },
-            { id: "map" as const, icon: MapPin, ml: "പ്രിന്റ് & മാപ്പ്", en: "Print & Kerala Map" },
-          ].map(item => {
+        {/* Workspace Module Navigation */}
+        <nav aria-label="Workspace modules" className="flex flex-col gap-1 pt-1">
+          {navItems.map(item => {
             const Icon = item.icon;
             const active = tab === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setTab(item.id)}
-                className={`min-h-10 px-4 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 shrink-0 transition-all ${
+                onClick={() => selectTab(item.id)}
+                title={item.labelEn}
+                className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium text-left transition-colors ${
                   active
-                    ? "bg-[#111111] text-white shadow-sm"
-                    : "bg-white/80 text-slate-600 border border-slate-200/80 hover:bg-white hover:text-[#0F172A]"
+                    ? "bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4]"
+                    : "text-[#525B58] dark:text-[#9BA5A1] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321] hover:text-[#181C1B] dark:hover:text-[#E6EAE8]"
                 }`}
               >
-                <Icon className="w-4 h-4" />
-                <span>{lang === "ml" ? item.ml : item.en}</span>
+                <Icon className="w-[18px] h-[18px] shrink-0" />
+                {(!sidebarCollapsed || isMobile) && (
+                  <span className="truncate">
+                    {lang === "ml" ? item.labelMl : item.labelEn}
+                  </span>
+                )}
               </button>
             );
           })}
         </nav>
-      </header>
 
-      {/* Main Content */}
-      <main className="max-w-5xl w-full mx-auto px-4 py-3 sm:py-4 flex-1">
-        {/* TAB: INTERACTIVE 3D BOTS STUDIO + REAL-TIME SPEECH-TO-TEXT TALK-BACK */}
-        {tab === "bots" && (
-          <div className="space-y-5">
-            <div className="text-center max-w-2xl mx-auto">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-[#2563EB] text-xs font-bold uppercase tracking-wider">
-                Interactive 3D Calm Crew · Talk Back in Malayalam, Manglish or English
+        {/* 1-Tap Calm Mode Quick Pill */}
+        <div className="pt-2">
+          <button
+            type="button"
+            onClick={() => {
+              playCalmBell();
+              setCalmOpen(true);
+              setMobileMenuOpen(false);
+            }}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] text-sm font-medium hover:opacity-90 transition-opacity"
+          >
+            <HeartHandshake className="w-4 h-4 shrink-0" />
+            {(!sidebarCollapsed || isMobile) && (
+              <span className="truncate">
+                {lang === "ml" ? "1-ടാപ്പ് ശാന്തത (C)" : "1-Tap Calm Mode"}
               </span>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A] mt-2">
-                {lang === "ml"
-                  ? "നിങ്ങളുടെ 4 സഹായികളോട് നേരിട്ട് സംസാരിക്കാം"
-                  : "Talk directly to your 4 neurodivergent-friendly companions"}
-              </h2>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Bottom Utility & Profile Footer */}
+      <div className="p-3.5 border-t border-[#E2E6E4] dark:border-[#2C3331] flex flex-col gap-1">
+        <button
+          type="button"
+          onClick={() => toggleTheme?.()}
+          className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#525B58] dark:text-[#9BA5A1] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321] hover:text-[#181C1B] dark:hover:text-[#E6EAE8] transition-colors text-left"
+        >
+          <Contrast className="w-4 h-4 shrink-0" />
+          {(!sidebarCollapsed || isMobile) && (
+            <span>
+              {theme === "dark" ? "Light appearance" : "Dark appearance"}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => selectTab("help")}
+          className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors text-left ${
+            tab === "help"
+              ? "bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4]"
+              : "text-[#525B58] dark:text-[#9BA5A1] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321] hover:text-[#181C1B] dark:hover:text-[#E6EAE8]"
+          }`}
+        >
+          <HelpCircle className="w-4 h-4 shrink-0" />
+          {(!sidebarCollapsed || isMobile) && <span>Help &amp; support</span>}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => selectTab("settings")}
+          className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors text-left ${
+            tab === "settings"
+              ? "bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4]"
+              : "text-[#525B58] dark:text-[#9BA5A1] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321] hover:text-[#181C1B] dark:hover:text-[#E6EAE8]"
+          }`}
+        >
+          <SettingsIcon className="w-4 h-4 shrink-0" />
+          {(!sidebarCollapsed || isMobile) && <span>Settings</span>}
+        </button>
+
+        {/* User Profile Row */}
+        <div className="flex items-center gap-2.5 pt-2.5 mt-1 border-t border-[#E2E6E4] dark:border-[#2C3331]">
+          <div className="w-8 h-8 rounded-full bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4] flex items-center justify-center text-xs font-semibold shrink-0">
+            {initials}
+          </div>
+          {(!sidebarCollapsed || isMobile) && (
+            <div className="flex flex-col min-w-0">
+              <span className="text-xs font-semibold text-[#181C1B] dark:text-[#E6EAE8] truncate">
+                {passport.displayName || "Thanal Workspace"}
+              </span>
+              <span className="text-[11px] text-[#525B58] dark:text-[#9BA5A1] flex items-center gap-1 truncate">
+                {effectiveOnline ? (
+                  <>
+                    <Wifi className="w-3 h-3 text-[#005F55] dark:text-[#7CD6C8]" />
+                    <span>Online · Synced</span>
+                  </>
+                ) : (
+                  <>
+                    <WifiOff className="w-3 h-3 text-[#BA1A1A]" />
+                    <span>Offline Mode</span>
+                  </>
+                )}
+              </span>
             </div>
-            <ThanalBots lang={lang} onOpenCalmMode={() => setCalmOpen(true)} />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  const faqItems = [
+    {
+      q: "How does Auto Select pick a companion?",
+      a: "When Auto Select is active in THANAL Chat, your message is automatically routed to Aasha for grounding, Neela for step-by-step routines, Kutti for Malayalam/Manglish voice building, or Thanal for Care Circle & QR Passports.",
+    },
+    {
+      q: "How does Malayalam / Manglish Voice Recognition work?",
+      a: "Every microphone button uses Sarvam AI saaras:v3 (translit mode), so speaking Malayalam, Manglish, or English converts cleanly into readable text for both Chat and the AI Routine Builder.",
+    },
+    {
+      q: "Can I print Transition Guides and Smart Emergency QR Passports?",
+      a: "Yes. Open Print & Kerala Map or Care Circle from the sidebar to generate clean ₹5 A4 printable checklists and privacy-protected PIN QR Care Passports.",
+    },
+    {
+      q: "Does THANAL work offline on the Kochi Water Metro or in BUDS schools?",
+      a: "Yes. Saved routines, 1-Tap Calm Mode, Care Passport details, and local trigger logs all work offline and automatically sync to the cloud when connectivity returns.",
+    },
+  ].filter(
+    item =>
+      !helpSearch.trim() ||
+      item.q.toLowerCase().includes(helpSearch.toLowerCase()) ||
+      item.a.toLowerCase().includes(helpSearch.toLowerCase())
+  );
+
+  return (
+    <div
+      className={`min-h-screen flex bg-white dark:bg-[#111413] text-[#181C1B] dark:text-[#E6EAE8] ${
+        largeText ? "text-[17px]" : ""
+      } ${highContrast ? "contrast-125" : ""}`}
+    >
+      {/* Desktop Left Sidebar */}
+      <aside
+        className={`hidden md:flex shrink-0 bg-[#F6F8F7] dark:bg-[#171B1A] border-r border-[#E2E6E4] dark:border-[#2C3331] flex-col sticky top-0 h-screen transition-all duration-200 ${
+          sidebarCollapsed ? "w-[72px]" : "w-[264px]"
+        }`}
+      >
+        {sidebarContent(false)}
+      </aside>
+
+      {/* Mobile Slide-Out Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-50 md:hidden flex">
+          <div
+            className="fixed inset-0 bg-black/40"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 w-[272px] max-w-[85vw] h-full bg-[#F6F8F7] dark:bg-[#171B1A] border-r border-[#E2E6E4] dark:border-[#2C3331]">
+            {sidebarContent(true)}
+          </aside>
+        </div>
+      )}
+
+      {/* Main Fluid Workspace */}
+      <main className="flex-1 min-w-0 min-h-screen flex flex-col bg-white dark:bg-[#111413]">
+        {/* Minimal 56px Top Header */}
+        <header className="h-14 px-4 sm:px-6 border-b border-[#E2E6E4] dark:border-[#2C3331] flex items-center justify-between gap-3 shrink-0 sticky top-0 z-20 bg-white/95 dark:bg-[#111413]/95 backdrop-blur-sm">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open menu"
+              className="md:hidden w-9 h-9 rounded-lg flex items-center justify-center text-[#181C1B] dark:text-[#E6EAE8] hover:bg-[#F6F8F7] dark:hover:bg-[#171B1A]"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <span className="text-sm sm:text-base font-semibold text-[#181C1B] dark:text-[#E6EAE8] truncate">
+              {lang === "ml" ? pageMeta[tab].titleMl : pageMeta[tab].titleEn}
+            </span>
+            <span className="hidden sm:inline-flex px-2 py-0.5 rounded bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] text-xs font-medium text-[#525B58] dark:text-[#9BA5A1]">
+              {pageMeta[tab].badge}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleLang}
+              className="px-2.5 py-1.5 rounded-lg bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] text-xs font-medium text-[#181C1B] dark:text-[#E6EAE8] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
+            >
+              {lang === "ml" ? "English" : "മലയാളം"}
+            </button>
+
+            {tab === "guide" && activeRoutine && (
+              <Link
+                href={`/print/${activeRoutine.slug}`}
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] text-xs font-medium text-[#181C1B] dark:text-[#E6EAE8] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Print A4</span>
+              </Link>
+            )}
+
+            <AuthControl lang={lang} />
+          </div>
+        </header>
+
+        {/* ================================================================ */}
+        {/* SCREEN 1: THANAL CHAT                                            */}
+        {/* ================================================================ */}
+        {tab === "chat" && (
+          <ThanalBots
+            lang={lang}
+            mode="chat"
+            initialBotId={chatInitialBot}
+            newChatTrigger={newChatTrigger}
+            autoPlayVoice={autoPlayVoice}
+            onOpenCalmMode={() => setCalmOpen(true)}
+          />
+        )}
+
+        {/* ================================================================ */}
+        {/* SCREEN 2: TRANSITION GUIDE                                       */}
+        {/* ================================================================ */}
+        {tab === "guide" && activeRoutine && (
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 sm:py-8">
+            <div className="max-w-3xl mx-auto flex flex-col gap-6">
+              {/* Heading + Routine Switcher */}
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#181C1B] dark:text-[#E6EAE8]">
+                      {lang === "ml"
+                        ? activeRoutine.nameMl
+                        : activeRoutine.nameEn}
+                    </h1>
+                    <p className="text-sm text-[#525B58] dark:text-[#9BA5A1]">
+                      {lang === "ml"
+                        ? activeRoutine.nameEn
+                        : activeRoutine.nameMl}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setAutoSpeak(a => !a)}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                        autoSpeak
+                          ? "bg-[#E3F2EF] dark:bg-[#0B4D45] border-[#005F55]/30 text-[#003D36] dark:text-[#BCECE4]"
+                          : "bg-[#F6F8F7] dark:bg-[#171B1A] border-[#E2E6E4] dark:border-[#2C3331] text-[#525B58] dark:text-[#9BA5A1]"
+                      }`}
+                    >
+                      {autoSpeak ? "Auto-Voice: On" : "Auto-Voice: Off"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAutoFlow(f => !f)}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                        autoFlow
+                          ? "bg-[#005F55] dark:bg-[#7CD6C8] border-transparent text-white dark:text-[#00332D]"
+                          : "bg-[#F6F8F7] dark:bg-[#171B1A] border-[#E2E6E4] dark:border-[#2C3331] text-[#525B58] dark:text-[#9BA5A1]"
+                      }`}
+                    >
+                      {autoFlow ? "Auto-Advance: On" : "Auto-Advance"}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Routine Pills */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {routines.map(r => (
+                    <button
+                      key={r.slug}
+                      type="button"
+                      onClick={() => {
+                        setSelectedSlug(r.slug);
+                        setStepIdx(0);
+                        setCompleted(false);
+                        playTapChime();
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                        r.slug === activeRoutine.slug
+                          ? "bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4]"
+                          : "bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] text-[#525B58] dark:text-[#9BA5A1] hover:text-[#181C1B] dark:hover:text-[#E6EAE8]"
+                      }`}
+                    >
+                      {lang === "ml" ? r.nameMl : r.nameEn}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Progress Bar */}
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center justify-between text-xs font-medium text-[#525B58] dark:text-[#9BA5A1]">
+                  <span>
+                    {completed
+                      ? lang === "ml"
+                        ? "എല്ലാ പടികളും പൂർത്തിയായി!"
+                        : "All steps completed"
+                      : `Step ${stepIdx + 1} of ${activeRoutine.steps.length}`}
+                  </span>
+                  <span className="font-mono">
+                    {Math.round(
+                      ((completed ? activeRoutine.steps.length : stepIdx + 1) /
+                        activeRoutine.steps.length) *
+                        100
+                    )}
+                    %
+                  </span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-[#EFF2F0] dark:bg-[#1E2321] overflow-hidden">
+                  <div
+                    className="h-full bg-[#005F55] dark:bg-[#7CD6C8] transition-all duration-300"
+                    style={{
+                      width: `${
+                        ((completed ? activeRoutine.steps.length : stepIdx + 1) /
+                          activeRoutine.steps.length) *
+                        100
+                      }%`,
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Active Step Card */}
+              <div
+                ref={stepCardRef}
+                className="p-6 rounded-xl bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] flex flex-col gap-5"
+              >
+                {completed ? (
+                  <div className="py-6 text-center flex flex-col items-center gap-3">
+                    <div className="w-12 h-12 rounded-full bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#005F55] dark:text-[#7CD6C8] flex items-center justify-center">
+                      <CheckCircle2 className="w-6 h-6" />
+                    </div>
+                    <h2 className="text-xl font-semibold">
+                      {lang === "ml"
+                        ? "വളരെ നന്നായി ചെയ്തു!"
+                        : "Well done — routine complete!"}
+                    </h2>
+                    <p className="text-sm text-[#525B58] dark:text-[#9BA5A1] max-w-md">
+                      {lang === "ml"
+                        ? "ഓരോ പടിയും ശാന്തമായി പൂർത്തിയാക്കി. ഇനി അല്പം വിശ്രമിക്കാം."
+                        : "You completed every step calmly. Take a short rest or start another guide."}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStepIdx(0);
+                        setCompleted(false);
+                      }}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] text-sm font-medium"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      <span>Start again</span>
+                    </button>
+                  </div>
+                ) : (
+                  currentStep && (
+                    <>
+                      <div className="flex items-start gap-4">
+                        {visualMode !== "text-voice" && (
+                          <div className="w-12 h-12 rounded-xl bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-[#005F55] dark:text-[#7CD6C8] flex items-center justify-center shrink-0">
+                            <StepIcon
+                              icon={currentStep.icon}
+                              className="w-6 h-6"
+                            />
+                          </div>
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <span className="text-xs font-medium text-[#005F55] dark:text-[#7CD6C8]">
+                            {lang === "ml"
+                              ? `ഇപ്പോൾ · പടി ${stepIdx + 1}`
+                              : `Now · Step ${stepIdx + 1}`}
+                          </span>
+                          <h2
+                            className={`font-semibold text-[#181C1B] dark:text-[#E6EAE8] mt-0.5 ${
+                              visualMode === "large-buttons"
+                                ? "text-2xl"
+                                : "text-xl"
+                            }`}
+                          >
+                            {lang === "ml"
+                              ? currentStep.titleMl
+                              : currentStep.titleEn}
+                          </h2>
+                          <p className="text-sm text-[#525B58] dark:text-[#9BA5A1] mt-1">
+                            {lang === "ml"
+                              ? currentStep.titleEn
+                              : currentStep.titleMl}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Gentle Transition Cue */}
+                      <div className="p-3.5 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-sm text-[#525B58] dark:text-[#9BA5A1]">
+                        <span className="font-medium text-[#181C1B] dark:text-[#E6EAE8]">
+                          {lang === "ml" ? "സൂചന: " : "Gentle cue: "}
+                        </span>
+                        {lang === "ml"
+                          ? currentStep.transitionWarningMl
+                          : currentStep.transitionWarningEn}
+                      </div>
+
+                      {/* First -> Then Preview */}
+                      {activeRoutine.steps[stepIdx + 1] && (
+                        <div className="flex items-center gap-2 text-xs text-[#525B58] dark:text-[#9BA5A1]">
+                          <span className="px-2 py-0.5 rounded bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4] font-medium">
+                            {lang === "ml" ? "അടുത്തത്" : "Next"}
+                          </span>
+                          <span className="truncate">
+                            {lang === "ml"
+                              ? activeRoutine.steps[stepIdx + 1].titleMl
+                              : activeRoutine.steps[stepIdx + 1].titleEn}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Action Row matching Stitch Transition Guide */}
+                      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={stepIdx === 0}
+                            onClick={() => {
+                              setStepIdx(i => Math.max(0, i - 1));
+                              setCompleted(false);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-sm font-medium disabled:opacity-40"
+                          >
+                            <ArrowLeft className="w-4 h-4" />
+                            <span>Back</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              speakText(
+                                lang === "ml"
+                                  ? `${currentStep.titleMl}. ${currentStep.transitionWarningMl}`
+                                  : `${currentStep.titleEn}. ${currentStep.transitionWarningEn}`,
+                                lang
+                              )
+                            }
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-sm font-medium hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
+                          >
+                            <Volume2 className="w-4 h-4 text-[#005F55] dark:text-[#7CD6C8]" />
+                            <span>{lang === "ml" ? "കേൾക്കാം" : "Speak"}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => openBotInChat("neela")}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-sm font-medium hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
+                          >
+                            <img
+                              src="/assets/stitch/neela.png"
+                              alt="Neela"
+                              className="w-4 h-4 rounded-full object-cover"
+                            />
+                            <span>Ask Neela</span>
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={handleNextStep}
+                          className={`inline-flex items-center gap-2 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] font-medium hover:opacity-90 transition-opacity ${
+                            visualMode === "large-buttons"
+                              ? "px-6 py-3 text-base"
+                              : "px-4 py-2 text-sm"
+                          }`}
+                        >
+                          <span>
+                            {stepIdx === activeRoutine.steps.length - 1
+                              ? lang === "ml"
+                                ? "പൂർത്തിയാക്കാം"
+                                : "Finish routine"
+                              : lang === "ml"
+                                ? "അടുത്ത പടി"
+                                : "Next step"}
+                          </span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </>
+                  )
+                )}
+              </div>
+
+              {/* Clean Checklist of All Steps */}
+              <div className="rounded-xl border border-[#E2E6E4] dark:border-[#2C3331] divide-y divide-[#E2E6E4] dark:divide-[#2C3331]">
+                {activeRoutine.steps.map((s, idx) => {
+                  const isCurrent = !completed && idx === stepIdx;
+                  const isDone = completed || idx < stepIdx;
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => {
+                        setStepIdx(idx);
+                        setCompleted(false);
+                      }}
+                      className={`w-full p-3.5 flex items-center justify-between gap-3 text-left transition-colors ${
+                        isCurrent
+                          ? "bg-[#E3F2EF]/60 dark:bg-[#0B4D45]/40"
+                          : "hover:bg-[#F6F8F7] dark:hover:bg-[#171B1A]"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className={`w-6 h-6 rounded-full text-xs font-mono flex items-center justify-center shrink-0 ${
+                            isDone
+                              ? "bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D]"
+                              : isCurrent
+                                ? "border-2 border-[#005F55] dark:border-[#7CD6C8] text-[#005F55] dark:text-[#7CD6C8]"
+                                : "bg-[#EFF2F0] dark:bg-[#1E2321] text-[#525B58] dark:text-[#9BA5A1]"
+                          }`}
+                        >
+                          {idx + 1}
+                        </span>
+                        <span className="text-sm font-medium text-[#181C1B] dark:text-[#E6EAE8] truncate">
+                          {lang === "ml" ? s.titleMl : s.titleEn}
+                        </span>
+                      </div>
+                      <span className="text-xs text-[#525B58] dark:text-[#9BA5A1] shrink-0">
+                        {isDone ? "Done" : isCurrent ? "Active" : "Up next"}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Open-Source Interactive Extensions (inkjs Social Story + MediaPipe/MindAR Calm Vision) */}
+              <div className="flex flex-col gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setGuideSubTool(prev =>
+                        prev === "story" ? "none" : "story"
+                      )
+                    }
+                    className={`px-3.5 py-2 rounded-lg text-xs font-medium border transition-colors ${
+                      guideSubTool === "story"
+                        ? "bg-[#E3F2EF] dark:bg-[#0B4D45] border-[#005F55]/30 text-[#003D36] dark:text-[#BCECE4]"
+                        : "bg-[#F6F8F7] dark:bg-[#171B1A] border-[#E2E6E4] dark:border-[#2C3331] text-[#181C1B] dark:text-[#E6EAE8]"
+                    }`}
+                  >
+                    Interactive Social Story (inkjs)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setGuideSubTool(prev =>
+                        prev === "vision" ? "none" : "vision"
+                      )
+                    }
+                    className={`px-3.5 py-2 rounded-lg text-xs font-medium border transition-colors ${
+                      guideSubTool === "vision"
+                        ? "bg-[#E3F2EF] dark:bg-[#0B4D45] border-[#005F55]/30 text-[#003D36] dark:text-[#BCECE4]"
+                        : "bg-[#F6F8F7] dark:bg-[#171B1A] border-[#E2E6E4] dark:border-[#2C3331] text-[#181C1B] dark:text-[#E6EAE8]"
+                    }`}
+                  >
+                    Calm Vision &amp; AR Card Tools (MediaPipe + MindAR)
+                  </button>
+                </div>
+
+                {guideSubTool === "story" && (
+                  <div className="rounded-xl border border-[#E2E6E4] dark:border-[#2C3331] p-4 bg-[#F6F8F7] dark:bg-[#171B1A]">
+                    <SocialStoryCoach lang={lang} />
+                  </div>
+                )}
+
+                {guideSubTool === "vision" && (
+                  <div className="rounded-xl border border-[#E2E6E4] dark:border-[#2C3331] p-4 bg-[#F6F8F7] dark:bg-[#171B1A]">
+                    <CalmVisionTools
+                      lang={lang}
+                      onTriggerCalmMode={() => setCalmOpen(true)}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         )}
 
-        {/* TAB 1: NEXT-STEP VISUAL + VOICE TRANSITION GUIDE */}
-        {tab === "guide" && activeRoutine && (
-          <div className="space-y-5">
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-2.5">
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  {lang === "ml" ? "ഒരു സാഹചര്യം തിരഞ്ഞെടുക്കാം" : "Choose a Kerala Scenario"}
+        {/* ================================================================ */}
+        {/* SCREEN 3: 3D BOTS & TALK                                         */}
+        {/* ================================================================ */}
+        {tab === "bots" && (
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 sm:py-8">
+            <ThanalBots
+              lang={lang}
+              mode="studio"
+              onOpenInChat={openBotInChat}
+              onOpenCalmMode={() => setCalmOpen(true)}
+            />
+          </div>
+        )}
+
+        {/* ================================================================ */}
+        {/* SCREEN 4: AI BUILDER + VOICE (Sarvam AI saaras:v3 + Routine AI)  */}
+        {/* ================================================================ */}
+        {tab === "builder" && (
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 sm:py-8">
+            <div className="max-w-2xl mx-auto flex flex-col gap-6">
+              <div>
+                <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#181C1B] dark:text-[#E6EAE8]">
+                  {lang === "ml"
+                    ? "മലയാളം വോയിസ് AI റൂട്ടീൻ ബിൽഡർ"
+                    : "AI Builder + Voice"}
+                </h1>
+                <p className="text-sm text-[#525B58] dark:text-[#9BA5A1] mt-1">
+                  {lang === "ml"
+                    ? "മലയാളത്തിലോ മംഗ്ലീഷിലോ ഇംഗ്ലീഷിലോ സംസാരിക്കൂ — Sarvam AI അത് വ്യക്തമായി എഴുതി ചെറിയ പടികളാക്കും."
+                    : "Speak naturally in Malayalam, Manglish, or English. Sarvam AI transcribes your voice and builds a calm visual routine."}
                 </p>
-                <Link
-                  href={`/print/${activeRoutine.slug}`}
-                  className="text-xs font-bold text-[#2563EB] inline-flex items-center gap-1 hover:underline"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>{lang === "ml" ? "A4 കാർഡ് പ്രിന്റ്" : "Print A4 Card"}</span>
-                </Link>
               </div>
 
-              {/* Priority 5: Adaptive Visual Routine Mode Switcher */}
-              <div className="flex flex-wrap items-center gap-1.5 mb-3">
-                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1">
-                  {lang === "ml" ? "രൂപം:" : "Adaptive View:"}
-                </span>
-                {[
-                  { id: "icons" as const, ml: "ചിത്രങ്ങളും ഐക്കണും", en: "Pictures & Icons" },
-                  { id: "text-voice" as const, ml: "വലിയ അക്ഷരവും ശബ്ദവും", en: "Text & Voice" },
-                  { id: "large-buttons" as const, ml: "വലിയ ബട്ടൺ മോഡ്", en: "Large-Button Mode" },
-                ].map(m => (
+              <form
+                onSubmit={handleGenerateRoutine}
+                className="p-5 sm:p-6 rounded-xl bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] flex flex-col gap-4"
+              >
+                {/* Context Selector */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: "transit", label: "Transit / Travel" },
+                      { id: "school", label: "School / BUDS" },
+                      { id: "clinic", label: "Hospital / Clinic" },
+                      { id: "home", label: "Home / Daily" },
+                    ] as { id: RoutineContext; label: string }[]
+                  ).map(c => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setAiContext(c.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                        aiContext === c.id
+                          ? "bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4]"
+                          : "bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-[#525B58] dark:text-[#9BA5A1]"
+                      }`}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Sarvam AI Direct Voice Dictation */}
+                <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331]">
+                  <div className="flex items-center gap-2.5">
+                    <img
+                      src="/assets/stitch/kutti.png"
+                      alt="Kutti"
+                      className="w-8 h-8 rounded-full object-cover border border-[#E2E6E4] dark:border-[#2C3331]"
+                    />
+                    <div>
+                      <p className="text-xs font-semibold text-[#181C1B] dark:text-[#E6EAE8]">
+                        Speak with Kutti · Sarvam AI
+                      </p>
+                      <p className="text-[11px] text-[#525B58] dark:text-[#9BA5A1]">
+                        Malayalam → Manglish or English automatically
+                      </p>
+                    </div>
+                  </div>
+                  <VoiceDictationButton
+                    lang={lang}
+                    onTranscript={text =>
+                      setAiPrompt(prev => (prev ? `${prev} ${text}` : text))
+                    }
+                  />
+                </div>
+
+                {/* Prompt Input */}
+                <textarea
+                  rows={4}
+                  value={aiPrompt}
+                  onChange={e => setAiPrompt(e.target.value)}
+                  placeholder={
+                    lang === "ml"
+                      ? 'ഉദാഹരണം: "Naale schoolil sports day undu. Prepare cheyyanam."'
+                      : 'Example: "Naale schoolil sports day undu. Prepare cheyyanam." or "Dental checkup tomorrow morning"'
+                  }
+                  className="w-full rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] p-3.5 text-sm text-[#181C1B] dark:text-[#E6EAE8] placeholder:text-[#525B58] dark:placeholder:text-[#9BA5A1] focus:outline-none focus:border-[#005F55] dark:focus:border-[#7CD6C8]"
+                  required
+                />
+
+                {/* Quick Example Chips */}
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    "Naale schoolil sports day undu. Prepare cheyyanam.",
+                    "Kochi Water Metro trip from Vyttila to Kakkanad",
+                    "Morning dental checkup at Ernakulam clinic",
+                  ].map(example => (
+                    <button
+                      key={example}
+                      type="button"
+                      onClick={() => setAiPrompt(example)}
+                      className="text-xs px-2.5 py-1 rounded-md bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-[#525B58] dark:text-[#9BA5A1] hover:text-[#181C1B] dark:hover:text-[#E6EAE8]"
+                    >
+                      {example}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center justify-end pt-1">
                   <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => {
-                      playTapChime();
-                      setVisualMode(m.id);
-                    }}
-                    className={`h-8 px-3 rounded-full text-[11px] font-bold border transition-colors ${
-                      visualMode === m.id
-                        ? "bg-[#2563EB] text-white border-[#2563EB]"
-                        : "bg-white/85 text-slate-600 border-slate-200 hover:bg-white"
-                    }`}
+                    type="submit"
+                    disabled={generateMutation.isPending || !aiPrompt.trim()}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] text-sm font-medium hover:opacity-90 disabled:opacity-40"
                   >
-                    {lang === "ml" ? m.ml : m.en}
+                    {generateMutation.isPending ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-4 h-4" />
+                    )}
+                    <span>
+                      {generateMutation.isPending
+                        ? "Building steps..."
+                        : lang === "ml"
+                          ? "റൂട്ടീൻ തയ്യാറാക്കാം"
+                          : "Generate visual routine"}
+                    </span>
                   </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={toggleReducedMotion}
-                  className={`h-8 px-3 rounded-full text-[11px] font-bold border transition-colors ${
-                    reducedMotion
-                      ? "bg-[#111111] text-white border-[#111111]"
-                      : "bg-white/85 text-slate-600 border-slate-200 hover:bg-white"
-                  }`}
-                >
-                  {lang === "ml" ? "ചലനം കുറയ്ക്കുക" : "Reduced Motion"}: {reducedMotion ? "ON" : "OFF"}
-                </button>
-              </div>
-              <div className="flex gap-2 overflow-x-auto pb-1">
-                {routines.map(r => {
-                  const selected = r.slug === activeRoutine.slug;
-                  const isCustom = r.createdBy !== "preset";
-                  return (
+                </div>
+              </form>
+
+              {/* Saved Custom Routines */}
+              <div className="flex flex-col gap-2">
+                <h2 className="text-sm font-semibold text-[#181C1B] dark:text-[#E6EAE8]">
+                  Saved routines ({routines.length})
+                </h2>
+                <div className="rounded-xl border border-[#E2E6E4] dark:border-[#2C3331] divide-y divide-[#E2E6E4] dark:divide-[#2C3331]">
+                  {routines.map(r => (
                     <div
                       key={r.slug}
-                      className={`inline-flex items-center rounded-full border shrink-0 transition-all ${
-                        selected
-                          ? "bg-[#2563EB] border-[#2563EB] text-white shadow-sm"
-                          : "thanal-glass text-slate-700 hover:bg-white"
-                      }`}
+                      className="p-3.5 flex items-center justify-between gap-3"
                     >
                       <button
                         type="button"
@@ -861,777 +1619,727 @@ export default function CompanionApp() {
                           setSelectedSlug(r.slug);
                           setStepIdx(0);
                           setCompleted(false);
+                          setTab("guide");
                         }}
-                        className="min-h-10 px-4 text-xs sm:text-sm font-semibold"
+                        className="text-left min-w-0 flex-1"
                       >
-                        {lang === "ml" ? r.nameMl : r.nameEn}
+                        <p className="text-sm font-medium text-[#181C1B] dark:text-[#E6EAE8] truncate">
+                          {lang === "ml" ? r.nameMl : r.nameEn}
+                        </p>
+                        <p className="text-xs text-[#525B58] dark:text-[#9BA5A1]">
+                          {r.steps.length} steps · {r.context}
+                        </p>
                       </button>
-                      {isCustom && (
-                        <button
-                          type="button"
-                          title="Delete custom routine"
-                          onClick={() => deleteRoutineMutation.mutate({ slug: r.slug })}
-                          className={`pr-3 pl-1 hover:opacity-75 ${
-                            selected ? "text-white/90" : "text-rose-500"
-                          }`}
-                          aria-label={`Delete ${r.nameEn}`}
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Link
+                          href={`/print/${r.slug}`}
+                          className="p-2 rounded-lg text-[#525B58] dark:text-[#9BA5A1] hover:bg-[#F6F8F7] dark:hover:bg-[#171B1A]"
+                          title="Print A4 card"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
+                          <Printer className="w-4 h-4" />
+                        </Link>
+                        {r.createdBy !== "preset" && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              deleteRoutineMutation.mutate({ slug: r.slug })
+                            }
+                            className="p-2 rounded-lg text-[#525B58] hover:text-[#BA1A1A] hover:bg-[#F6F8F7] dark:hover:bg-[#171B1A]"
+                            title="Delete routine"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Frosted Glass Single-Step Tactile Card */}
-            <div
-              ref={stepCardRef}
-              className="thanal-glass-strong rounded-[32px] p-5 sm:p-8 max-w-2xl mx-auto"
-            >
-              <div className="flex items-center justify-between gap-3 mb-5">
-                <div className="flex items-center gap-2">
-                  {activeRoutine.steps.map((s, i) => (
-                    <span
-                      key={s.id}
-                      className={`h-2.5 rounded-full transition-all ${
-                        completed || i < stepIdx
-                          ? "w-8 bg-emerald-500"
-                          : i === stepIdx
-                            ? "w-10 bg-[#2563EB]"
-                            : "w-2.5 bg-slate-200"
-                      }`}
-                    />
                   ))}
                 </div>
-                <span className="text-xs font-bold text-slate-500">
-                  {completed
-                    ? lang === "ml"
-                      ? "പൂർത്തിയായി"
-                      : "All Done"
-                    : `${stepIdx + 1} / ${activeRoutine.steps.length}`}
-                </span>
-              </div>
-
-              {completed ? (
-                <div className="text-center py-6 space-y-5">
-                  <div className="w-20 h-20 rounded-full bg-emerald-50 text-emerald-600 mx-auto flex items-center justify-center">
-                    <CheckCircle2 className="w-11 h-11" />
-                  </div>
-                  <h2 className="text-3xl font-bold text-[#0F172A]">
-                    {lang === "ml" ? "വളരെ നന്നായി ചെയ്തു!" : "Great job — all steps finished!"}
-                  </h2>
-                  <p className="text-base text-slate-500">
-                    {lang === "ml"
-                      ? "ഇനി അല്പം വിശ്രമിക്കാം അല്ലെങ്കിൽ കെയർ ഹാൻഡ്ഓഫ് അയക്കാം."
-                      : "Take a calm break or send a quick Care Handoff update to family."}
-                  </p>
-                  <div className="flex flex-wrap justify-center gap-3 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setStepIdx(0);
-                        setCompleted(false);
-                      }}
-                      className="min-h-12 px-6 rounded-full bg-slate-100 text-[#0F172A] font-bold flex items-center gap-2 hover:bg-slate-200"
-                    >
-                      <RotateCcw className="w-4 h-4" />
-                      <span>{lang === "ml" ? "വീണ്ടും തുടങ്ങാം" : "Restart Routine"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTab("care")}
-                      className="min-h-12 px-6 rounded-full bg-[#111111] text-white font-bold flex items-center gap-2 hover:bg-[#262626]"
-                    >
-                      <HeartHandshake className="w-4 h-4" />
-                      <span>{lang === "ml" ? "കെയർ കുറിപ്പ് അയക്കാം" : "Log & Send Handoff"}</span>
-                    </button>
-                  </div>
-                </div>
-              ) : currentStep ? (
-                <div className="space-y-5">
-                  <div className="flex flex-col items-center text-center gap-3.5">
-                    {visualMode !== "text-voice" && (
-                      <div
-                        className={`rounded-3xl bg-gradient-to-br from-blue-50 to-emerald-50 text-[#2563EB] flex items-center justify-center border border-white shadow-sm ${
-                          visualMode === "icons" ? "w-28 h-28" : "w-20 h-20"
-                        }`}
-                      >
-                        <StepIcon
-                          icon={currentStep.icon}
-                          className={visualMode === "icons" ? "w-14 h-14" : "w-10 h-10"}
-                        />
-                      </div>
-                    )}
-                    <div>
-                      <h1
-                        className={`font-bold text-[#0F172A] leading-snug ${
-                          visualMode === "text-voice"
-                            ? "text-3xl sm:text-4xl"
-                            : "text-2xl sm:text-3xl"
-                        }`}
-                      >
-                        {lang === "ml" ? currentStep.titleMl : currentStep.titleEn}
-                      </h1>
-                      <p className="text-base text-slate-500 font-medium mt-1">
-                        {lang === "ml" ? currentStep.titleEn : currentStep.titleMl}
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        speakText(
-                          lang === "ml"
-                            ? `${currentStep.titleMl}. ${currentStep.transitionWarningMl}`
-                            : `${currentStep.titleEn}. ${currentStep.transitionWarningEn}`,
-                          lang
-                        )
-                      }
-                      className="min-h-11 px-5 rounded-full bg-blue-50/90 border border-blue-200/80 text-[#2563EB] font-bold text-sm flex items-center gap-2 hover:bg-blue-100/80 transition-colors"
-                    >
-                      <Volume2 className="w-4 h-4" />
-                      <span>{lang === "ml" ? "വായിച്ചു കേൾക്കാം" : "Speak Step Aloud"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playTapChime();
-                        setAutoFlow(v => !v);
-                      }}
-                      className={`min-h-11 px-5 rounded-full font-bold text-sm flex items-center gap-2 transition-colors ${
-                        autoFlow
-                          ? "bg-emerald-600 text-white shadow-sm"
-                          : "bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100"
-                      }`}
-                    >
-                      <Sparkles className="w-4 h-4" />
-                      <span>
-                        {autoFlow
-                          ? lang === "ml"
-                            ? "ഓട്ടോ-ഗൈഡ് ഓൺ (നിർത്തുക)"
-                            : "Auto-Flow ON (Pause)"
-                          : lang === "ml"
-                            ? "ഓട്ടോ-വോയ്സ് & അടുത്ത പടി"
-                            : "Auto-Speak & Next"}
-                      </span>
-                    </button>
-                  </div>
-
-                  {/* Gentle Transition Warning */}
-                  <div className="rounded-2xl bg-amber-50/85 border border-amber-200/70 px-4 py-3 text-center">
-                    <p className="text-sm font-semibold text-amber-950">
-                      {lang === "ml"
-                        ? currentStep.transitionWarningMl
-                        : currentStep.transitionWarningEn}
-                    </p>
-                    <p className="text-xs text-amber-800/80 mt-0.5">
-                      {lang === "ml"
-                        ? currentStep.transitionWarningEn
-                        : currentStep.transitionWarningMl}
-                    </p>
-                  </div>
-
-                  {/* First -> Then (ആദ്യം -> പിന്നെ) Visual Mini-Board */}
-                  <div className="grid grid-cols-2 gap-2.5 rounded-2xl bg-slate-50/90 border border-slate-200/80 p-3 text-left">
-                    <div className="rounded-xl bg-white p-2.5 border border-blue-100">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#2563EB]">
-                        {lang === "ml" ? "ആദ്യം (First)" : "First · ആദ്യം"}
-                      </span>
-                      <p className="text-xs font-bold text-[#0F172A] mt-0.5 line-clamp-2">
-                        {lang === "ml" ? currentStep.titleMl : currentStep.titleEn}
-                      </p>
-                    </div>
-                    <div className="rounded-xl bg-white p-2.5 border border-emerald-100">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                        {lang === "ml" ? "പിന്നെ (Then)" : "Then · പിന്നെ"}
-                      </span>
-                      <p className="text-xs font-bold text-[#0F172A] mt-0.5 line-clamp-2">
-                        {activeRoutine.steps[stepIdx + 1]
-                          ? lang === "ml"
-                            ? activeRoutine.steps[stepIdx + 1].titleMl
-                            : activeRoutine.steps[stepIdx + 1].titleEn
-                          : lang === "ml"
-                            ? "ശാന്തമായി വിശ്രമിക്കാം ✓"
-                            : "Calm break & celebrate ✓"}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Oversized 60px Universal Design Pill Action Buttons */}
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                    <button
-                      type="button"
-                      disabled={stepIdx === 0}
-                      onClick={() => setStepIdx(i => Math.max(0, i - 1))}
-                      className={`${
-                        visualMode === "large-buttons" ? "min-h-20 text-lg" : "min-h-14 text-sm sm:text-base"
-                      } px-5 rounded-full bg-slate-100 text-[#0F172A] font-bold flex items-center justify-center gap-2 disabled:opacity-40 hover:bg-slate-200 transition-colors`}
-                    >
-                      <ArrowLeft className="w-4 h-4" />
-                      <span>{lang === "ml" ? "മുൻപത്തെ" : "Undo / Back"}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleNextStep}
-                      className={`sm:col-span-2 ${
-                        visualMode === "large-buttons" ? "min-h-20 text-xl" : "min-h-14 text-base sm:text-lg"
-                      } px-6 rounded-full bg-[#111111] text-white font-bold flex items-center justify-center gap-2.5 hover:bg-[#262626] shadow-md shadow-slate-900/10 active:scale-[0.99] transition-all`}
-                    >
-                      <span>
-                        {stepIdx + 1 === activeRoutine.steps.length
-                          ? lang === "ml"
-                            ? "പൂർത്തിയായി!"
-                            : "Finish Routine"
-                          : lang === "ml"
-                            ? "കഴിഞ്ഞു — അടുത്ത പടി"
-                            : "Done — Next Step"}
-                      </span>
-                      <ArrowRight className="w-5 h-5" />
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-              <div className="mt-4">
-                <SocialStoryCoach lang={lang} />
               </div>
             </div>
           </div>
         )}
 
-        {/* TAB 2: AI MICRO-STEP ROUTINE BUILDER + VOICE DICTATION */}
-        {tab === "builder" && (
-          <div className="max-w-2xl mx-auto space-y-6">
-            <div className="thanal-glass-strong rounded-[32px] p-6 sm:p-8 space-y-5">
-              <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
-                  Manus AI · Malayalam, Manglish &amp; English Micro-Step Engine
-                </span>
-                <h2 className="text-2xl sm:text-3xl font-bold text-[#0F172A] mt-1">
-                  {lang === "ml"
-                    ? "ഏത് ബുദ്ധിമുട്ടുള്ള കാര്യവും ചെറിയ പടികളാക്കാം"
-                    : "Turn any overwhelming task into calm bilingual steps"}
-                </h2>
-                <p className="text-sm text-slate-500 mt-1">
-                  {lang === "ml"
-                    ? "മലയാളത്തിലോ മംഗ്ലീഷിലോ ഇംഗ്ലീഷിലോ പറയുകയോ ടൈപ്പ് ചെയ്യുകയോ ചെയ്യാം."
-                    : "Speak aloud or type in Malayalam, Manglish, or English. Thanal builds 4–5 sensory-safe steps with icons and transition warnings."}
-                </p>
+        {/* ================================================================ */}
+        {/* SCREEN 5: CARE CIRCLE (Passport, Handoff, Triggers, Smart QR)    */}
+        {/* ================================================================ */}
+        {tab === "care" && (
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 sm:py-8">
+            <div className="max-w-5xl mx-auto flex flex-col gap-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#181C1B] dark:text-[#E6EAE8]">
+                    {lang === "ml"
+                      ? "കെയർ സർക്കിൾ & എമർജൻസി QR പാസ്‌പോർട്ട്"
+                      : "Care Circle & Living Care Passport"}
+                  </h1>
+                  <p className="text-sm text-[#525B58] dark:text-[#9BA5A1] mt-0.5">
+                    {lang === "ml"
+                      ? "കുടുംബാംഗങ്ങൾക്കും അധ്യാപകർക്കും സുരക്ഷിതമായി വിവരങ്ങൾ പങ്കിടാം."
+                      : "Keep family, BUDS teachers, and helpers aligned with privacy-protected preferences."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(handoffMessage);
+                    toast.success("Care Handoff note copied!");
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] text-sm font-medium"
+                >
+                  <Copy className="w-4 h-4" />
+                  <span>Copy WhatsApp Handoff</span>
+                </button>
               </div>
 
-              <div className="flex flex-wrap gap-2">
-                {(
-                  [
-                    { id: "transit", ml: "യാത്ര", en: "Transit" },
-                    { id: "school", ml: "സ്കൂൾ / BUDS", en: "School / BUDS" },
-                    { id: "hospital", ml: "ആശുപത്രി", en: "Hospital" },
-                    { id: "home", ml: "വീട്", en: "Home" },
-                  ] as const
-                ).map(c => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setAiContext(c.id)}
-                    className={`min-h-10 px-4 rounded-full text-sm font-semibold border transition-colors ${
-                      aiContext === c.id
-                        ? "bg-[#111111] text-white border-[#111111]"
-                        : "bg-white/80 text-slate-700 border-slate-200 hover:bg-white"
-                    }`}
+              {/* Observation-based Trigger Intelligence Banner */}
+              {triggerInsight && (
+                <div className="p-4 rounded-xl bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4] flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <Sparkles className="w-5 h-5 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-sm font-semibold">
+                        Observation-based Insight ({triggerInsight.totalLogs}{" "}
+                        recorded notes)
+                      </p>
+                      <p className="text-xs opacity-90 mt-0.5">
+                        “{triggerInsight.topCalmer}” was reported helpful{" "}
+                        {triggerInsight.topCalmerCount} time(s), especially when
+                        “{triggerInsight.topTrigger}” occurred. Based strictly on
+                        caregiver observations, not medical diagnosis.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                {/* Left Column: Living Care Passport Editor + Trigger Logger */}
+                <div className="lg:col-span-6 flex flex-col gap-5">
+                  <section className="p-5 rounded-xl bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] flex flex-col gap-3.5">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-base font-semibold">
+                        Living Care Passport
+                      </h2>
+                      <button
+                        type="button"
+                        disabled={savePassportMutation.isPending}
+                        onClick={() => savePassportMutation.mutate(passport)}
+                        className="px-3 py-1.5 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] text-xs font-medium"
+                      >
+                        {savePassportMutation.isPending ? "Saving..." : "Save"}
+                      </button>
+                    </div>
+
+                    <label className="flex flex-col gap-1">
+                      <span className="text-xs font-medium text-[#525B58] dark:text-[#9BA5A1]">
+                        Display Name
+                      </span>
+                      <input
+                        type="text"
+                        value={passport.displayName}
+                        onChange={e =>
+                          setPassport({ ...passport, displayName: e.target.value })
+                        }
+                        className="rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] px-3 py-2 text-sm"
+                      />
+                    </label>
+
+                    <label className="flex flex-col gap-1">
+                      <span className="text-xs font-medium text-[#525B58] dark:text-[#9BA5A1]">
+                        Communication Style (English)
+                      </span>
+                      <input
+                        type="text"
+                        value={passport.communicationStyleEn}
+                        onChange={e =>
+                          setPassport({
+                            ...passport,
+                            communicationStyleEn: e.target.value,
+                          })
+                        }
+                        className="rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] px-3 py-2 text-sm"
+                      />
+                    </label>
+
+                    <label className="flex flex-col gap-1">
+                      <span className="text-xs font-medium text-[#525B58] dark:text-[#9BA5A1]">
+                        Communication Style (മലയാളം)
+                      </span>
+                      <input
+                        type="text"
+                        value={passport.communicationStyleMl}
+                        onChange={e =>
+                          setPassport({
+                            ...passport,
+                            communicationStyleMl: e.target.value,
+                          })
+                        }
+                        className="rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] px-3 py-2 text-sm"
+                      />
+                    </label>
+
+                    <label className="flex flex-col gap-1">
+                      <span className="text-xs font-medium text-[#525B58] dark:text-[#9BA5A1]">
+                        Emergency Caregiver Contact
+                      </span>
+                      <input
+                        type="text"
+                        value={passport.emergencyContact}
+                        onChange={e =>
+                          setPassport({
+                            ...passport,
+                            emergencyContact: e.target.value,
+                          })
+                        }
+                        className="rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] px-3 py-2 text-sm"
+                      />
+                    </label>
+                  </section>
+
+                  {/* Quick Trigger & Calmer Observation Logger */}
+                  <form
+                    onSubmit={handleAddTriggerLog}
+                    className="p-5 rounded-xl bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] flex flex-col gap-3.5"
                   >
-                    {lang === "ml" ? c.ml : c.en}
-                  </button>
+                    <h2 className="text-base font-semibold">
+                      Log Trigger &amp; Helpful Response
+                    </h2>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <label className="flex flex-col gap-1">
+                        <span className="text-xs font-medium text-[#525B58] dark:text-[#9BA5A1]">
+                          Trigger observed
+                        </span>
+                        <select
+                          value={triggerChoice}
+                          onChange={e => setTriggerChoice(e.target.value)}
+                          className="rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] px-3 py-2 text-sm"
+                        >
+                          {TRIGGER_OPTIONS.map(o => (
+                            <option key={o.en} value={o.en}>
+                              {lang === "ml" ? o.ml : o.en}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <label className="flex flex-col gap-1">
+                        <span className="text-xs font-medium text-[#525B58] dark:text-[#9BA5A1]">
+                          What helped calm
+                        </span>
+                        <select
+                          value={calmerChoice}
+                          onChange={e => setCalmerChoice(e.target.value)}
+                          className="rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] px-3 py-2 text-sm"
+                        >
+                          {CALMER_OPTIONS.map(o => (
+                            <option key={o.en} value={o.en}>
+                              {lang === "ml" ? o.ml : o.en}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <select
+                        value={logContext}
+                        onChange={e =>
+                          setLogContext(e.target.value as RoutineContext)
+                        }
+                        className="rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] px-3 py-2 text-sm"
+                      >
+                        <option value="school">School / BUDS</option>
+                        <option value="transit">Transit</option>
+                        <option value="clinic">Clinic</option>
+                        <option value="home">Home</option>
+                      </select>
+                      <input
+                        type="text"
+                        value={loggedBy}
+                        onChange={e => setLoggedBy(e.target.value)}
+                        placeholder="Logged by (e.g. Mother)"
+                        className="rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] px-3 py-2 text-sm"
+                      />
+                    </div>
+
+                    <input
+                      type="text"
+                      value={logNote}
+                      onChange={e => setLogNote(e.target.value)}
+                      placeholder="Short caregiver note (optional)..."
+                      className="rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] px-3 py-2 text-sm"
+                    />
+
+                    <button
+                      type="submit"
+                      disabled={addLogMutation.isPending}
+                      className="self-start px-4 py-2 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] text-sm font-medium"
+                    >
+                      {addLogMutation.isPending
+                        ? "Saving..."
+                        : "Save observation"}
+                    </button>
+
+                    {logs.length > 0 && (
+                      <div className="pt-2 border-t border-[#E2E6E4] dark:border-[#2C3331] flex flex-col gap-2 max-h-56 overflow-y-auto">
+                        {logs.slice(0, 6).map((l, idx) => (
+                          <div
+                            key={idx}
+                            className="p-2.5 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-xs"
+                          >
+                            <div className="flex items-center justify-between font-medium">
+                              <span>
+                                {l.triggerTag} → {l.calmerTag}
+                              </span>
+                              <span className="text-[#525B58] dark:text-[#9BA5A1]">
+                                {l.loggedBy}
+                              </span>
+                            </div>
+                            {l.note && (
+                              <p className="text-[#525B58] dark:text-[#9BA5A1] mt-0.5">
+                                {l.note}
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </form>
+                </div>
+
+                {/* Right Column: Smart Emergency QR Care Passport + Live QR Scanner */}
+                <div className="lg:col-span-6 flex flex-col gap-5">
+                  <div className="rounded-xl border border-[#E2E6E4] dark:border-[#2C3331] bg-[#F6F8F7] dark:bg-[#171B1A] p-1">
+                    <SmartQrPassportPanel
+                      lang={lang}
+                      passport={passport}
+                      topTriggers={topTriggers}
+                      topCalmers={topCalmers}
+                    />
+                  </div>
+                  <div className="rounded-xl border border-[#E2E6E4] dark:border-[#2C3331] bg-[#F6F8F7] dark:bg-[#171B1A] p-4">
+                    <QrPassportScanner lang={lang} />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ================================================================ */}
+        {/* SCREEN 6: PRINT & KERALA MAP                                     */}
+        {/* ================================================================ */}
+        {tab === "map" && (
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 sm:py-8">
+            <div className="max-w-5xl mx-auto flex flex-col gap-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#181C1B] dark:text-[#E6EAE8]">
+                    {lang === "ml"
+                      ? "കേരള സഹായ കേന്ദ്രങ്ങളും A4 പ്രിന്റ് കാർഡുകളും"
+                      : "Kerala support & resource map"}
+                  </h1>
+                  <p className="text-sm text-[#525B58] dark:text-[#9BA5A1]">
+                    {lang === "ml"
+                      ? "BUDS സ്കൂളുകൾ, DEIC, NISH കേന്ദ്രങ്ങളും ₹5 A4 പ്രിന്റ് കാർഡുകളും."
+                      : "Local BUDS schools, DEIC clinics, NISH centers, and ₹5 printable A4 routine strips."}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {(
+                    [
+                      { id: "all", label: "All Kerala" },
+                      { id: "kochi", label: "Kochi" },
+                      { id: "tvm", label: "Thiruvananthapuram" },
+                    ] as const
+                  ).map(d => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      onClick={() => setMapDistrictFilter(d.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium ${
+                        mapDistrictFilter === d.id
+                          ? "bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4]"
+                          : "bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] text-[#525B58] dark:text-[#9BA5A1]"
+                      }`}
+                    >
+                      {d.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Live OpenStreetMap Kerala Support Map */}
+              <div className="rounded-xl border border-[#E2E6E4] dark:border-[#2C3331] overflow-hidden bg-[#F6F8F7] dark:bg-[#171B1A] p-4">
+                <KeralaSupportMap lang={lang} />
+              </div>
+
+              {/* Printable A4 Cards & Cloud Archive */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {routines.slice(0, 4).map(r => (
+                  <div
+                    key={r.slug}
+                    className="p-4 rounded-xl bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#181C1B] dark:text-[#E6EAE8] truncate">
+                        {lang === "ml" ? r.nameMl : r.nameEn}
+                      </p>
+                      <p className="text-xs text-[#525B58] dark:text-[#9BA5A1]">
+                        Formatted for ₹5 A4 paper + QR voice code
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={saveArchiveMutation.isPending}
+                        onClick={() =>
+                          saveArchiveMutation.mutate({
+                            titleEn: r.nameEn,
+                            titleMl: r.nameMl,
+                            routineSlug: r.slug,
+                            steps: r.steps,
+                            displayName: passport.displayName,
+                            communicationStyleEn: passport.communicationStyleEn,
+                            communicationStyleMl: passport.communicationStyleMl,
+                            emergencyContact: passport.emergencyContact,
+                          })
+                        }
+                        title="Save to Cloud Archive"
+                        className="p-2 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-[#005F55] dark:text-[#7CD6C8]"
+                      >
+                        <CloudUpload className="w-4 h-4" />
+                      </button>
+                      <Link
+                        href={`/print/${r.slug}`}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] text-xs font-medium"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>Print A4</span>
+                      </Link>
+                    </div>
+                  </div>
                 ))}
               </div>
 
-              <div className="space-y-3">
-                <textarea
-                  rows={3}
-                  value={aiPrompt}
-                  onChange={e => setAiPrompt(e.target.value)}
-                  placeholder={
-                    lang === "ml"
-                      ? "ഉദാ: പി.എച്ച്.സി ആശുപത്രിയിൽ രക്തപരിശോധനയ്ക്ക് പോകണം..."
-                      : "Example: Kakkanad PHC asupathriyil blood testinu pokanam, shabdam kooduthal aanu..."
-                  }
-                  className="w-full rounded-2xl border border-slate-200 bg-white/90 p-4 text-base text-[#0F172A] focus:outline-none focus:border-[#2563EB] focus:ring-4 focus:ring-[#2563EB]/10"
-                />
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <VoiceDictationButton
-                    lang={lang}
-                    onTranscript={text => setAiPrompt(prev => (prev ? `${prev} ${text}` : text))}
-                  />
-                  <button
-                    type="button"
-                    disabled={aiPrompt.trim().length < 3 || generateMutation.isPending}
-                    onClick={() => {
-                      if (!effectiveOnline) {
-                        const offlineRoutine = buildOfflineFallbackRoutine(
-                          aiPrompt.trim(),
-                          aiContext
-                        );
-                        playRoutineReady();
-                        const updated = [offlineRoutine, ...routines];
-                        setRoutines(updated);
-                        saveLocalRoutines(updated);
-                        setSelectedSlug(offlineRoutine.slug);
-                        setStepIdx(0);
-                        setCompleted(false);
-                        setAiPrompt("");
-                        setTab("guide");
-                        toast.success(
-                          lang === "ml"
-                            ? "ഓഫ്‌ലൈൻ മോഡിൽ മലയാളം + English സ്റ്റെപ്പുകൾ തയ്യാറാക്കി!"
-                            : "Built bilingual steps using Offline Fallback!"
-                        );
-                        return;
-                      }
-                      generateMutation.mutate({ prompt: aiPrompt.trim(), context: aiContext });
-                    }}
-                    className="min-h-12 px-6 rounded-full bg-[#111111] text-white font-bold text-sm sm:text-base flex items-center gap-2 disabled:opacity-50 hover:bg-[#262626] shadow-md"
-                  >
-                    {generateMutation.isPending ? (
-                      <Loader2 className="w-5 h-5 animate-spin" />
-                    ) : (
-                      <Sparkles className="w-5 h-5 text-sky-300" />
-                    )}
-                    <span>
-                      {generateMutation.isPending
-                        ? lang === "ml"
-                          ? "തയ്യാറാക്കുന്നു..."
-                          : "Building Steps..."
-                        : lang === "ml"
-                          ? "സ്റ്റെപ്പുകൾ ഉണ്ടാക്കാം"
-                          : "Generate Calm Routine"}
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-slate-100">
-                <p className="text-xs font-semibold text-slate-500 mb-2">
-                  {lang === "ml"
-                    ? "മലയാളം / Manglish / English ഡെമോ ഉദാഹരണങ്ങൾ:"
-                    : "1-tap Malayalam, Manglish & English demo prompts:"}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {[
-                    "Naale schoolil sports day undu. Prepare cheyyanam.",
-                    "കാക്കനാട് ബസ് സ്റ്റാൻഡിൽ നിന്ന് വീട്ടിലേക്ക് പോകാം",
-                    "Vyttila Water Metro kayaran pokunnu, aalkkoottam undu",
-                    "Attending a loud family wedding in Kerala",
-                    "First day at BUDS vocational paper-bag workshop",
-                  ].map(example => (
-                    <button
-                      key={example}
-                      type="button"
-                      onClick={() => setAiPrompt(example)}
-                      className="text-xs font-medium px-3.5 py-2 rounded-full bg-white/90 border border-slate-200 text-slate-700 hover:border-[#2563EB] hover:text-[#2563EB] transition-colors"
-                    >
-                      {example}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 3: CARE CIRCLE TRIGGER MEMORY & WHATSAPP HANDOFF */}
-        {tab === "care" && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="thanal-glass-strong rounded-[32px] p-6 space-y-5">
-              <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-[#E05A3F]">
-                  2-Tap Trigger &amp; Calmer Memory
-                </span>
-                <h2 className="text-xl font-bold text-[#0F172A] mt-1">
-                  {lang === "ml"
-                    ? "എന്താണ് അസ്വസ്ഥത ഉണ്ടാക്കിയത്? എന്ത് സഹായിച്ചു?"
-                    : "Log what triggered distress and what actually calmed"}
-                </h2>
-              </div>
-
-              <div className="space-y-2.5">
-                <label className="block text-sm font-bold text-[#0F172A]">
-                  1. {lang === "ml" ? "കാരണം (Trigger)" : "What triggered distress?"}
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {TRIGGER_OPTIONS.map(opt => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setTriggerChoice(opt.en)}
-                      className={`px-3.5 py-2 rounded-full text-xs font-semibold border transition-colors ${
-                        triggerChoice === opt.en
-                          ? "bg-[#E05A3F] text-white border-[#E05A3F]"
-                          : "bg-white/90 text-slate-700 border-slate-200"
-                      }`}
-                    >
-                      {lang === "ml" ? opt.ml : opt.en}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-2.5">
-                <label className="block text-sm font-bold text-[#0F172A]">
-                  2. {lang === "ml" ? "ശാന്തമാക്കാൻ സഹായിച്ചത് (Calmer)" : "What helped calm down?"}
-                </label>
-                <div className="flex flex-wrap gap-2">
-                  {CALMER_OPTIONS.map(opt => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setCalmerChoice(opt.en)}
-                      className={`px-3.5 py-2 rounded-full text-xs font-semibold border transition-colors ${
-                        calmerChoice === opt.en
-                          ? "bg-[#2563EB] text-white border-[#2563EB]"
-                          : "bg-white/90 text-slate-700 border-slate-200"
-                      }`}
-                    >
-                      {lang === "ml" ? opt.ml : opt.en}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-500 mb-1">
-                    {lang === "ml" ? "രേഖപ്പെടുത്തിയത്" : "Logged By"}
-                  </label>
-                  <select
-                    value={loggedBy}
-                    onChange={e => setLoggedBy(e.target.value)}
-                    className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium"
-                  >
-                    <option value="Mother">Mother / അമ്മ</option>
-                    <option value="Father">Father / അച്ഛൻ</option>
-                    <option value="BUDS Trainer">BUDS Trainer / ടീച്ചർ</option>
-                    <option value="ASHA Worker">ASHA / Anganwadi</option>
-                    <option value="Self">Self / സ്വയം</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-500 mb-1">
-                    {lang === "ml" ? "സ്ഥലം" : "Context"}
-                  </label>
-                  <select
-                    value={logContext}
-                    onChange={e => setLogContext(e.target.value as RoutineContext)}
-                    className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium"
-                  >
-                    <option value="home">Home</option>
-                    <option value="school">BUDS / School</option>
-                    <option value="transit">Bus / Water Metro</option>
-                    <option value="hospital">PHC / Hospital</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-slate-500">
-                    {lang === "ml" ? "ചെറിയ കുറിപ്പ് (ഐച്ഛികം)" : "Optional short note"}
-                  </label>
-                  <VoiceDictationButton
-                    lang={lang}
-                    label={lang === "ml" ? "പറഞ്ഞു ചേർക്കാം" : "Dictate Note"}
-                    onTranscript={t => setLogNote(prev => (prev ? `${prev} ${t}` : t))}
-                  />
-                </div>
-                <input
-                  type="text"
-                  value={logNote}
-                  onChange={e => setLogNote(e.target.value)}
-                  placeholder={
-                    lang === "ml"
-                      ? "ഉദാ: വെള്ളം കുടിച്ചപ്പോൾ 2 മിനിറ്റിൽ ശാന്തമായി"
-                      : "e.g., Calm within 2 minutes after moving to window seat"
-                  }
-                  className="w-full min-h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm"
-                />
-              </div>
-
-              <button
-                type="button"
-                disabled={addLogMutation.isPending}
-                onClick={() => {
-                  const payload = {
-                    triggerTag: triggerChoice,
-                    calmerTag: calmerChoice,
-                    effectiveness,
-                    context: logContext,
-                    loggedBy,
-                    note: logNote,
-                  };
-                  if (!effectiveOnline) {
-                    const offlineItem: TriggerLogItem = {
-                      ...payload,
-                      createdAt: new Date().toISOString(),
-                    };
-                    const nextLogs = [offlineItem, ...logs];
-                    setLogs(nextLogs);
-                    saveLocalLogs(nextLogs);
-                    const nextQueue = [...pendingSyncLogs, offlineItem];
-                    setPendingSyncLogs(nextQueue);
-                    localStorage.setItem("thanal_pending_sync_logs", JSON.stringify(nextQueue));
-                    setLogNote("");
-                    playTapChime();
-                    toast.success("Saved locally (Offline Mode) — will auto-sync when online!");
-                    return;
-                  }
-                  addLogMutation.mutate(payload);
-                }}
-                className="w-full min-h-12 rounded-full bg-[#111111] text-white font-bold text-sm sm:text-base hover:bg-[#262626]"
-              >
-                {lang === "ml" ? "കെയർ മെമ്മറിയിൽ സേവ് ചെയ്യാം" : "Save to Care Memory"}
-              </button>
-            </div>
-
-            <div className="space-y-6">
-              {/* Priority 1: Smart Emergency QR Care Passport */}
-              <SmartQrPassportPanel
-                lang={lang}
-                passport={passport}
-                topTriggers={topTriggers}
-                topCalmers={topCalmers}
-              />
-              <QrPassportScanner lang={lang} />
-              <CalmVisionTools lang={lang} onTriggerCalmMode={() => setCalmOpen(true)} />
-
-              {/* Priority 3: Personalised Trigger Intelligence (Observation-Based, Non-Diagnostic) */}
-              {triggerInsight && (
-                <div className="thanal-glass-strong rounded-[32px] p-6 space-y-3 border-violet-200/80">
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-violet-700 bg-violet-50 border border-violet-200 px-2.5 py-1 rounded-full">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    Personalised Trigger Intelligence
-                  </span>
-                  <h3 className="text-lg font-bold text-[#0F172A]">
-                    {lang === "ml"
-                      ? "നിങ്ങളുടെ രേഖപ്പെടുത്തലുകളിൽ നിന്നുള്ള സൂചന"
-                      : "Helpful Pattern from Your Caregiver Observations"}
-                  </h3>
-                  <p className="text-sm text-slate-700 leading-relaxed bg-white/85 rounded-2xl p-3.5 border border-slate-100">
-                    Based on <strong>{triggerInsight.totalLogs} recorded observations</strong>:{" "}
-                    <strong>{triggerInsight.topTrigger}</strong> is your most frequently recorded
-                    discomfort trigger ({triggerInsight.topTriggerCount}×).{" "}
-                    <strong className="text-emerald-700">{triggerInsight.topCalmer}</strong> has
-                    helped in previous situations ({triggerInsight.topCalmerCount}×).
-                  </p>
-                  <p className="text-[11px] text-slate-500">
-                    Observation-based guidance only — Thanal reflects caregiver notes and does not
-                    diagnose or predict meltdowns.
-                  </p>
-                </div>
-              )}
-
-              <div className="thanal-glass-strong rounded-[32px] p-6 space-y-4 border-blue-200/80">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <span className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
-                      Living Care Passport
-                    </span>
-                    <h2 className="text-xl font-bold text-[#0F172A]">{passport.displayName}</h2>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => savePassportMutation.mutate(passport)}
-                    className="min-h-9 px-3.5 rounded-full bg-white text-slate-700 font-semibold text-xs border border-slate-200 hover:bg-slate-50"
-                  >
-                    {lang === "ml" ? "സേവ്" : "Save Profile"}
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                  <div className="bg-white/90 rounded-2xl p-3.5 border border-slate-100">
-                    <p className="text-xs font-bold text-[#E05A3F] uppercase mb-1">
-                      {lang === "ml" ? "പ്രധാന കാരണങ്ങൾ" : "Top Triggers"}
-                    </p>
-                    <ul className="space-y-1 text-xs font-medium text-slate-700">
-                      {(topTriggers.length > 0 ? topTriggers : ["Sudden loud noise"]).map(t => (
-                        <li key={t}>• {t}</li>
-                      ))}
-                    </ul>
-                  </div>
-                  <div className="bg-white/90 rounded-2xl p-3.5 border border-slate-100">
-                    <p className="text-xs font-bold text-emerald-600 uppercase mb-1">
-                      {lang === "ml" ? "ഏറ്റവും ഫലപ്രദമായത്" : "What Calms Best"}
-                    </p>
-                    <ul className="space-y-1 text-xs font-medium text-slate-700">
-                      {(topCalmers.length > 0 ? topCalmers : ["2-minute visual warning"]).map(c => (
-                        <li key={c}>• {c}</li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-
-                <div className="bg-white/90 rounded-2xl p-3.5 border border-slate-100 space-y-2">
-                  <label className="block text-xs font-bold text-slate-500">
-                    {lang === "ml" ? "കുറിപ്പ് (WhatsApp വഴി അയക്കാൻ തയ്യാർ)" : "Instant Handoff Preview"}
-                  </label>
-                  <pre className="whitespace-pre-wrap font-sans text-xs text-slate-700 bg-slate-50 p-3 rounded-xl border border-slate-100">
-                    {handoffMessage}
-                  </pre>
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    <a
-                      href={`https://wa.me/?text=${encodeURIComponent(handoffMessage)}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="flex-1 min-h-11 px-4 rounded-full bg-[#111111] text-white font-bold text-sm flex items-center justify-center gap-2 hover:bg-[#262626]"
-                    >
-                      <MessageCircle className="w-4 h-4" />
-                      <span>{lang === "ml" ? "WhatsApp അയക്കാം" : "WhatsApp Handoff"}</span>
-                    </a>
-                    <a
-                      href={`sms:?body=${encodeURIComponent(handoffMessage)}`}
-                      className="min-h-11 px-4 rounded-full bg-white border border-slate-200 text-slate-700 font-bold text-sm flex items-center justify-center hover:bg-slate-50"
-                    >
-                      SMS
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        navigator.clipboard?.writeText(handoffMessage);
-                        toast.success(lang === "ml" ? "കോപ്പി ചെയ്തു!" : "Copied to clipboard!");
-                      }}
-                      className="min-h-11 px-3.5 rounded-full bg-white border border-slate-200 text-slate-700 hover:bg-slate-50"
-                      aria-label="Copy handoff text"
-                    >
-                      <Copy className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="thanal-glass-strong rounded-[32px] p-5 space-y-3">
-                <h3 className="text-sm font-bold text-[#0F172A]">
-                  {lang === "ml" ? "അവസാന രേഖപ്പെടുത്തലുകൾ" : "Recent Care Circle Logs"}
-                </h3>
-                <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
-                  {logs.slice(0, 6).map((item, idx) => (
-                    <div
-                      key={`${item.createdAt}-${idx}`}
-                      className="p-3 rounded-2xl bg-white/90 border border-slate-100 text-xs space-y-1"
-                    >
-                      <div className="flex items-center justify-between font-bold text-[#0F172A]">
-                        <span>{item.loggedBy} · {item.context}</span>
-                        <span className="text-emerald-600">{item.calmerTag}</span>
-                      </div>
-                      <p className="text-slate-500">Trigger: {item.triggerTag}</p>
-                      {item.note && <p className="text-slate-700 italic">"{item.note}"</p>}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* TAB 4: PRINTABLE A4 CLOUD ARCHIVE + INTERACTIVE KERALA SUPPORT MAP */}
-        {tab === "map" && (
-          <div className="space-y-6">
-            <section className="thanal-glass-strong rounded-[32px] p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#E05A3F]">
-                    Not Just an App · Digital-to-Paper Bridge
-                  </span>
-                  <h2 className="text-2xl font-bold text-[#0F172A] mt-0.5">
-                    {lang === "ml"
-                      ? "പ്രിന്റ് ചെയ്യാവുന്ന A4 കാർഡുകളും ക്ലൗഡ് ആർക്കൈവും"
-                      : "Printable A4 Routine Strips & Shareable Cloud Archive"}
+              {archiveQuery.data && archiveQuery.data.length > 0 && (
+                <div className="rounded-xl border border-[#E2E6E4] dark:border-[#2C3331] p-4 flex flex-col gap-2">
+                  <h2 className="text-sm font-semibold">
+                    Cloud-Archived Printable Cards
                   </h2>
-                </div>
-                {activeRoutine && (
                   <div className="flex flex-wrap gap-2">
-                    <Link
-                      href={`/print/${activeRoutine.slug}`}
-                      className="min-h-11 px-5 rounded-full bg-[#111111] text-white font-semibold text-sm inline-flex items-center gap-2 hover:bg-[#262626]"
-                    >
-                      <Printer className="w-4 h-4" />
-                      <span>Open A4 Print View</span>
-                    </Link>
-                    <button
-                      type="button"
-                      disabled={saveArchiveMutation.isPending}
-                      onClick={() =>
-                        saveArchiveMutation.mutate({
-                          titleEn: activeRoutine.nameEn,
-                          titleMl: activeRoutine.nameMl,
-                          routineSlug: activeRoutine.slug,
-                          steps: activeRoutine.steps,
-                          displayName: passport.displayName,
-                          communicationStyleEn: passport.communicationStyleEn,
-                          communicationStyleMl: passport.communicationStyleMl,
-                          emergencyContact: passport.emergencyContact,
-                        })
-                      }
-                      className="min-h-11 px-5 rounded-full bg-blue-50 text-[#2563EB] font-semibold text-sm inline-flex items-center gap-2 border border-blue-200 hover:bg-blue-100"
-                    >
-                      {saveArchiveMutation.isPending ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <CloudUpload className="w-4 h-4" />
-                      )}
-                      <span>Archive Current Card to Cloud</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {archiveQuery.data && archiveQuery.data.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {archiveQuery.data.map(card => (
-                    <div
-                      key={card.id}
-                      className="p-4 rounded-2xl bg-white/90 border border-slate-100 flex flex-col justify-between gap-2"
-                    >
-                      <div>
-                        <p className="font-bold text-sm text-[#0F172A]">{card.titleMl}</p>
-                        <p className="text-xs text-slate-500">{card.titleEn}</p>
-                      </div>
+                    {archiveQuery.data.slice(0, 6).map(card => (
                       <a
+                        key={card.id}
                         href={card.publicUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="text-xs font-bold text-[#2563EB] inline-flex items-center gap-1 hover:underline"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] text-xs font-medium text-[#005F55] dark:text-[#7CD6C8] hover:underline"
                       >
-                        <span>Open Shareable A4 Link</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>{card.titleEn}</span>
+                        <ExternalLink className="w-3 h-3" />
                       </a>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ================================================================ */}
+        {/* SCREEN 7: SETTINGS (Theme, Sensory Comfort, Offline Demo, Voice) */}
+        {/* ================================================================ */}
+        {tab === "settings" && (
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 sm:py-8">
+            <div className="max-w-[760px] mx-auto flex flex-col gap-6">
+              <div>
+                <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#181C1B] dark:text-[#E6EAE8]">
+                  Workspace &amp; companion preferences
+                </h1>
+                <p className="text-sm text-[#525B58] dark:text-[#9BA5A1] mt-1">
+                  Manage your calm reading preferences, voice defaults, sensory
+                  adaptations, and offline mode.
+                </p>
+              </div>
+
+              {/* Appearance & Reading Comfort */}
+              <section className="flex flex-col gap-3">
+                <h2 className="text-base font-semibold">
+                  Appearance &amp; sensory comfort
+                </h2>
+                <div className="rounded-xl bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] divide-y divide-[#E2E6E4] dark:divide-[#2C3331]">
+                  <div className="p-4 flex items-center justify-between gap-4 flex-wrap">
+                    <div>
+                      <span className="block text-sm font-medium">Theme</span>
+                      <span className="block text-xs text-[#525B58] dark:text-[#9BA5A1]">
+                        Choose crisp light paper or low-glare dark charcoal.
+                      </span>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => toggleTheme?.()}
+                      className="px-3.5 py-1.5 rounded-lg bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4] text-xs font-medium"
+                    >
+                      Current: {theme === "dark" ? "Dark" : "Light"} (Switch)
+                    </button>
+                  </div>
+
+                  <div className="p-4 flex items-center justify-between gap-4 flex-wrap">
+                    <div>
+                      <span className="block text-sm font-medium">
+                        Adaptive Visual Routine Mode
+                      </span>
+                      <span className="block text-xs text-[#525B58] dark:text-[#9BA5A1]">
+                        Choose how Transition Guide steps are presented.
+                      </span>
+                    </div>
+                    <select
+                      value={visualMode}
+                      onChange={e =>
+                        setVisualMode(
+                          e.target.value as "icons" | "text-voice" | "large-buttons"
+                        )
+                      }
+                      className="rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] px-3 py-1.5 text-xs"
+                    >
+                      <option value="icons">Pictures &amp; Icons</option>
+                      <option value="text-voice">Text &amp; Voice Only</option>
+                      <option value="large-buttons">Large-Button Mode</option>
+                    </select>
+                  </div>
+
+                  <label className="p-4 flex items-center justify-between gap-4 cursor-pointer">
+                    <div>
+                      <span className="block text-sm font-medium">
+                        Reduce motion
+                      </span>
+                      <span className="block text-xs text-[#525B58] dark:text-[#9BA5A1]">
+                        Keep transitions minimal across chats and Transition Guide.
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={reducedMotion}
+                      onChange={toggleReducedMotion}
+                      className="w-4 h-4 accent-[#005F55]"
+                    />
+                  </label>
+
+                  <label className="p-4 flex items-center justify-between gap-4 cursor-pointer">
+                    <div>
+                      <span className="block text-sm font-medium">
+                        Large text
+                      </span>
+                      <span className="block text-xs text-[#525B58] dark:text-[#9BA5A1]">
+                        Increase body font size for easier reading.
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={largeText}
+                      onChange={() => setLargeText(v => !v)}
+                      className="w-4 h-4 accent-[#005F55]"
+                    />
+                  </label>
+
+                  <label className="p-4 flex items-center justify-between gap-4 cursor-pointer">
+                    <div>
+                      <span className="block text-sm font-medium">
+                        High contrast
+                      </span>
+                      <span className="block text-xs text-[#525B58] dark:text-[#9BA5A1]">
+                        Boost visual contrast for bright outdoor glare.
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={highContrast}
+                      onChange={() => setHighContrast(v => !v)}
+                      className="w-4 h-4 accent-[#005F55]"
+                    />
+                  </label>
+                </div>
+              </section>
+
+              {/* Companions & Voice */}
+              <section className="flex flex-col gap-3">
+                <h2 className="text-base font-semibold">
+                  Companions, voice &amp; offline demo
+                </h2>
+                <div className="rounded-xl bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] divide-y divide-[#E2E6E4] dark:divide-[#2C3331]">
+                  <label className="p-4 flex items-center justify-between gap-4 cursor-pointer">
+                    <div>
+                      <span className="block text-sm font-medium">
+                        Auto-play ElevenLabs voice replies
+                      </span>
+                      <span className="block text-xs text-[#525B58] dark:text-[#9BA5A1]">
+                        Automatically speak companion replies with their exact cloned voice.
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={autoPlayVoice}
+                      onChange={() => setAutoPlayVoice(v => !v)}
+                      className="w-4 h-4 accent-[#005F55]"
+                    />
+                  </label>
+
+                  <label className="p-4 flex items-center justify-between gap-4 cursor-pointer">
+                    <div>
+                      <span className="block text-sm font-medium">
+                        Gentle tap chimes &amp; feedback
+                      </span>
+                      <span className="block text-xs text-[#525B58] dark:text-[#9BA5A1]">
+                        Play soft sensory chimes when completing steps.
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={soundOn}
+                      onChange={() => {
+                        const next = !soundOn;
+                        setSoundOn(next);
+                        setSoundEnabled(next);
+                      }}
+                      className="w-4 h-4 accent-[#005F55]"
+                    />
+                  </label>
+
+                  <label className="p-4 flex items-center justify-between gap-4 cursor-pointer">
+                    <div>
+                      <span className="block text-sm font-medium">
+                        Offline Demo Mode (simulate no internet)
+                      </span>
+                      <span className="block text-xs text-[#525B58] dark:text-[#9BA5A1]">
+                        Test offline routines, Calm Mode, and local log queueing + auto-sync.
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={simulateOffline}
+                      onChange={() => setSimulateOffline(v => !v)}
+                      className="w-4 h-4 accent-[#005F55]"
+                    />
+                  </label>
+                </div>
+              </section>
+            </div>
+          </div>
+        )}
+
+        {/* ================================================================ */}
+        {/* SCREEN 8: HELP & SUPPORT                                         */}
+        {/* ================================================================ */}
+        {tab === "help" && (
+          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 sm:py-8">
+            <div className="max-w-[780px] mx-auto flex flex-col gap-6">
+              <div className="flex flex-col gap-3">
+                <div>
+                  <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#181C1B] dark:text-[#E6EAE8]">
+                    How can we support you today?
+                  </h1>
+                  <p className="text-sm text-[#525B58] dark:text-[#9BA5A1] mt-1">
+                    Learn how THANAL companions work, manage your Care Circle, or
+                    reach local Kerala support.
+                  </p>
+                </div>
+
+                <div className="relative flex items-center">
+                  <Search className="w-4 h-4 text-[#525B58] dark:text-[#9BA5A1] absolute left-3.5 pointer-events-none" />
+                  <input
+                    type="search"
+                    value={helpSearch}
+                    onChange={e => setHelpSearch(e.target.value)}
+                    placeholder="Search guides, companions, or shortcuts..."
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] text-sm focus:outline-none focus:border-[#005F55] dark:focus:border-[#7CD6C8]"
+                  />
+                </div>
+              </div>
+
+              {/* Meet Your Four THANAL Companions */}
+              <section className="flex flex-col gap-3">
+                <h2 className="text-base font-semibold">
+                  Meet your four THANAL companions
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {STITCH_BOTS.map(bot => (
+                    <button
+                      key={bot.id}
+                      type="button"
+                      onClick={() => openBotInChat(bot.id)}
+                      className="p-4 rounded-xl bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] flex items-start gap-3 text-left hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321] transition-colors"
+                    >
+                      <img
+                        src={bot.image}
+                        alt={bot.name}
+                        className="w-11 h-11 rounded-full object-cover shrink-0 border border-[#E2E6E4] dark:border-[#2C3331]"
+                      />
+                      <div className="min-w-0">
+                        <span className="block text-sm font-semibold">
+                          {bot.name} · {bot.nameMl}
+                        </span>
+                        <span className="block text-xs text-[#525B58] dark:text-[#9BA5A1] mt-0.5">
+                          {bot.roleEn} — {bot.descEn}
+                        </span>
+                      </div>
+                    </button>
                   ))}
                 </div>
-              ) : (
-                <p className="text-sm text-slate-500">
-                  {lang === "ml"
-                    ? "BUDS സ്കൂൾ കോർഡിനേറ്റർമാർക്ക് പങ്കുവെക്കാനായി 'Archive Current Card to Cloud' ക്ലിക്ക് ചെയ്യുക."
-                    : "Click 'Archive Current Card to Cloud' to save a permanent shareable A4 printable card link for BUDS schools and families."}
-                </p>
-              )}
-            </section>
+              </section>
 
-            <section className="thanal-glass-strong rounded-[32px] p-6 space-y-4">
-              <div>
-                <span className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
-                  Kerala Ecosystem Fit · Kudumbashree BUDS, DEIC, NISH &amp; PHC
-                </span>
-                <h2 className="text-2xl font-bold text-[#0F172A] mt-0.5">
-                  {lang === "ml"
-                    ? "കേരളത്തിലെ സഹായ കേന്ദ്രങ്ങൾ (Map)"
-                    : "Kerala Neurodivergent Support Centre Map"}
-                </h2>
-              </div>
-              <KeralaSupportMap lang={lang} />
-            </section>
+              {/* Common Questions */}
+              <section className="flex flex-col gap-3">
+                <h2 className="text-base font-semibold">Common questions</h2>
+                <div className="rounded-xl bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] divide-y divide-[#E2E6E4] dark:divide-[#2C3331]">
+                  {faqItems.map((item, i) => (
+                    <details key={item.q} className="p-4 group" open={i === 0}>
+                      <summary className="flex items-center justify-between gap-3 cursor-pointer list-none text-sm font-medium">
+                        <span>{item.q}</span>
+                        <ChevronDown className="w-4 h-4 text-[#525B58] dark:text-[#9BA5A1] shrink-0" />
+                      </summary>
+                      <p className="text-xs text-[#525B58] dark:text-[#9BA5A1] pt-2 leading-relaxed">
+                        {item.a}
+                      </p>
+                    </details>
+                  ))}
+                </div>
+              </section>
+
+              {/* Kerala 24/7 Helpline Banner */}
+              <section className="p-4 rounded-xl bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4] flex items-center justify-between gap-4 flex-wrap">
+                <div className="flex items-start gap-3">
+                  <ShieldCheck className="w-5 h-5 shrink-0 mt-0.5" />
+                  <div>
+                    <h2 className="text-sm font-semibold">
+                      Kerala 24/7 Care &amp; Support Helpline
+                    </h2>
+                    <p className="text-xs opacity-90 mt-0.5">
+                      For immediate human guidance in Kerala, call DISHA at 1056
+                      or emergency services at 112.
+                    </p>
+                  </div>
+                </div>
+                <a
+                  href="tel:1056"
+                  className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold px-3 py-1.5 rounded-lg bg-white dark:bg-[#111413] text-[#181C1B] dark:text-[#E6EAE8]"
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  <span>DISHA · 1056</span>
+                </a>
+              </section>
+            </div>
           </div>
         )}
       </main>
 
-      <ThanalFooter lang={lang} />
-      <CalmModeOverlay open={calmOpen} lang={lang} onClose={() => setCalmOpen(false)} />
+      {/* 1-Tap Calm Mode Overlay */}
+      <CalmModeOverlay
+        open={calmOpen}
+        lang={lang}
+        onClose={() => setCalmOpen(false)}
+      />
     </div>
   );
 }
