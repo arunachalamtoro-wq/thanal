@@ -499,30 +499,30 @@ export const appRouter = router({
 
         const BOT_PROFILES = {
           aasha: {
-            voice: "Aasha · Sarah (ElevenLabs)",
+            voice: "Aasha · Exact Cloned (ElevenLabs)",
             studioVoiceId: "Vindemiatrix",
-            elevenVoiceId: process.env.ELEVENLABS_VOICE_AASHA || "EXAVITQu4vr4xnSDxMaL",
+            elevenVoiceId: process.env.ELEVENLABS_VOICE_AASHA || "d6PEMy19W52yyoCxDYck",
             persona:
               "You are Aasha (ആശ), a warm, gentle, sensory-safe Calm Mode companion in Kerala. Speak in 1-2 short soothing sentences. Help with breathing, noise overload, or anxiety. Never diagnose.",
           },
           neela: {
-            voice: "Neela · Alice (ElevenLabs)",
+            voice: "Neela · Exact Cloned (ElevenLabs)",
             studioVoiceId: "Erinome",
-            elevenVoiceId: process.env.ELEVENLABS_VOICE_NEELA || "Xb7hH8MSUJpSbSDYk0k2",
+            elevenVoiceId: process.env.ELEVENLABS_VOICE_NEELA || "A4hOR2vsvB760FmjgW7V",
             persona:
               "You are Neela (നീല), a clear, friendly Kochi Water Metro, bus, and BUDS school Step Navigator. Reply in 1-2 short reassuring sentences focusing on just the next single step and a 2-minute warning.",
           },
           kutti: {
-            voice: "Kutti · Jessica (ElevenLabs)",
+            voice: "Kutti · Exact Cloned (ElevenLabs)",
             studioVoiceId: "Leda",
-            elevenVoiceId: process.env.ELEVENLABS_VOICE_KUTTI || "cgSgspJ2msm6clMCkdW9",
+            elevenVoiceId: process.env.ELEVENLABS_VOICE_KUTTI || "gbnsT2Cx1TXTHeCn5Fk2",
             persona:
               "You are Kutti (കുട്ടി), a cheerful Malayalam & Manglish Voice AI buddy. Reply in 1-2 warm sentences turning the user's event (like school sports day or hospital visit) into 2-3 tiny calm steps.",
           },
           thanal: {
-            voice: "Thanal · Brian (ElevenLabs)",
+            voice: "Thanal · Exact Cloned (ElevenLabs)",
             studioVoiceId: "Achird",
-            elevenVoiceId: process.env.ELEVENLABS_VOICE_THANAL || "nPczCjzI2devNBz1zQrb",
+            elevenVoiceId: process.env.ELEVENLABS_VOICE_THANAL || "cKTqpuwfLLkrNzfK2Wv9",
             persona:
               "You are Thanal (തണൽ), a steady, trustworthy Care Guardian. Reply in 1-2 short reassuring sentences about Care Passports, WhatsApp handoffs, and privacy-protected Smart Emergency QR codes.",
           },
@@ -639,7 +639,7 @@ export const appRouter = router({
                   model_id: "eleven_multilingual_v2",
                   voice_settings: {
                     stability: 0.55,
-                    similarity_boost: 0.8,
+                    similarity_boost: 0.85,
                     style: 0.15,
                     use_speaker_boost: true,
                   },
