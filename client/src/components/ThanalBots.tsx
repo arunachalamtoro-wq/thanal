@@ -22,6 +22,7 @@ import { useLocation } from "wouter";
 interface ThanalBotsProps {
   lang: Language;
   onOpenCalmMode: () => void;
+  compact?: boolean;
 }
 
 const BOTS = [
@@ -152,7 +153,7 @@ const KUTTI_MINI_DEMOS = {
   },
 };
 
-export function ThanalBots({ lang, onOpenCalmMode }: ThanalBotsProps) {
+export function ThanalBots({ lang, onOpenCalmMode, compact = false }: ThanalBotsProps) {
   const [, setLocation] = useLocation();
   const [activeId, setActiveId] = useState<(typeof BOTS)[number]["id"]>("aasha");
   const [speakingBotId, setSpeakingBotId] = useState<string | null>(null);
@@ -399,6 +400,35 @@ export function ThanalBots({ lang, onOpenCalmMode }: ThanalBotsProps) {
       </div>
 
       {/* INTERACTIVE LIVE BOT WORKSPACE */}
+      {compact ? (
+        <div className="thanal-glass-strong rounded-[26px] p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-left">
+          <div className="flex items-center gap-3">
+            <img
+              src={activeBot.image}
+              alt={activeBot.name}
+              className="w-12 h-12 rounded-2xl object-contain bg-slate-50 p-1 shrink-0"
+            />
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
+                {activeBot.name} ({activeBot.nameMl}) · {activeBot.voicePersona}
+              </p>
+              <p className="text-sm font-semibold text-[#0F172A]">
+                {lang === "ml"
+                  ? "ആപ്പിനുള്ളിൽ 4 സഹായികളോടും സംസാരിക്കുകയും ലൈവ് ടൂളുകൾ ഉപയോഗിക്കുകയും ചെയ്യാം."
+                  : "Talk back to all 4 companions and use their live interactive tools inside the Thanal App."}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleLaunch("/app?tab=bots")}
+            className="h-10 px-5 rounded-full bg-[#111111] text-white font-bold text-xs inline-flex items-center gap-1.5 hover:bg-[#262626] shrink-0"
+          >
+            <span>{lang === "ml" ? "ബോട്ട് സ്റ്റുഡിയോ തുറക്കാം" : "Open Bot Studio in App"}</span>
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ) : (
       <div className="thanal-glass-strong rounded-[30px] p-5 sm:p-6 text-left space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/70">
           <div className="flex items-center gap-3.5">
@@ -663,6 +693,7 @@ export function ThanalBots({ lang, onOpenCalmMode }: ThanalBotsProps) {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

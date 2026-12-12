@@ -1,5 +1,6 @@
 import { AuthControl } from "@/components/AuthModeModal";
 import { CalmModeOverlay } from "@/components/CalmModeOverlay";
+import { FloatingBotCompanion } from "@/components/FloatingBotCompanion";
 import { StepIcon } from "@/components/StepIcon";
 import { ThanalBots } from "@/components/ThanalBots";
 import { ThanalFooter } from "@/components/ThanalFooter";
@@ -499,7 +500,7 @@ export default function Home() {
           {/* Responsive 3D Clay Companion Crew Stage + Glass Tags (Works on Mobile, Tablet & Desktop) */}
           {/* Four Original Standalone SVG Companion Bots — Each With Its Own Dedicated Live Task */}
           <div className="mt-10">
-            <ThanalBots lang={lang} onOpenCalmMode={() => setCalmOpen(true)} />
+            <ThanalBots lang={lang} onOpenCalmMode={() => setCalmOpen(true)} compact />
           </div>
 
           {/* 3-Column Numbered Hairline Strip */}
@@ -628,7 +629,7 @@ export default function Home() {
             </div>
 
             <div className="bento-grid grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="bento-card thanal-glass-strong rounded-3xl p-7 hover:-translate-y-1 transition-transform duration-300">
+              <div className="bento-card thanal-glass-strong rounded-[30px] p-7 hover:-translate-y-1.5 hover:shadow-xl transition-all duration-300 bg-gradient-to-br from-white/95 via-white/85 to-blue-50/70">
                 <div className="w-11 h-11 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center mb-4">
                   <Mic className="w-5 h-5" />
                 </div>
@@ -638,7 +639,7 @@ export default function Home() {
                 </p>
               </div>
 
-              <div className="bento-card thanal-glass-strong rounded-3xl p-7 hover:-translate-y-1 transition-transform duration-300">
+              <div className="bento-card thanal-glass-strong rounded-[30px] p-7 hover:-translate-y-1.5 hover:shadow-xl transition-all duration-300 bg-gradient-to-br from-white/95 via-white/85 to-orange-50/70">
                 <div className="w-11 h-11 rounded-2xl bg-orange-50 text-[#E05A3F] flex items-center justify-center mb-4">
                   <ShieldAlert className="w-5 h-5" />
                 </div>
@@ -920,6 +921,8 @@ export default function Home() {
       </section>
 
       <ThanalFooter lang={lang} />
+
+      <FloatingBotCompanion lang={lang} onOpenCalmMode={() => setCalmOpen(true)} />
 
       <CalmModeOverlay open={calmOpen} lang={lang} onClose={() => setCalmOpen(false)} />
     </div>

@@ -1,8 +1,10 @@
 import { AuthControl } from "@/components/AuthModeModal";
 import { CalmModeOverlay } from "@/components/CalmModeOverlay";
+import { FloatingBotCompanion } from "@/components/FloatingBotCompanion";
 import { KeralaSupportMap } from "@/components/KeralaSupportMap";
 import { SmartQrPassportPanel } from "@/components/SmartQrPassportPanel";
 import { StepIcon } from "@/components/StepIcon";
+import { ThanalBots } from "@/components/ThanalBots";
 import { ThanalFooter } from "@/components/ThanalFooter";
 import { VoiceDictationButton } from "@/components/VoiceDictationButton";
 import { gsap, prefersReducedMotion, useGSAP } from "@/lib/gsapSetup";
@@ -62,14 +64,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Link } from "wouter";
 
-type AppTab = "guide" | "builder" | "care" | "map";
+type AppTab = "guide" | "bots" | "builder" | "care" | "map";
 
 export default function CompanionApp() {
   const [lang, setLang] = useState<Language>(() => loadPreferredLang());
   const [tab, setTab] = useState<AppTab>(() => {
     if (typeof window !== "undefined") {
       const q = new URLSearchParams(window.location.search).get("tab");
-      if (q === "builder" || q === "care" || q === "map" || q === "guide") return q;
+      if (q === "builder" || q === "care" || q === "map" || q === "guide" || q === "bots") return q;
     }
     return "guide";
   });
@@ -697,6 +699,7 @@ export default function CompanionApp() {
         <nav className="max-w-5xl mx-auto px-4 py-2 flex gap-2 overflow-x-auto">
           {[
             { id: "guide" as const, icon: HomeIcon, ml: "അടുത്ത പടി", en: "Transition Guide" },
+            { id: "bots" as const, icon: Sparkles, ml: "3D സഹായികൾ", en: "3D Bots & Talk" },
             { id: "builder" as const, icon: Sparkles, ml: "AI റൂട്ടീൻ", en: "AI Builder + Voice" },
             { id: "care" as const, icon: HeartHandshake, ml: "കെയർ ഹാൻഡ്ഓഫ്", en: "Care Circle" },
             { id: "map" as const, icon: MapPin, ml: "പ്രിന്റ് & മാപ്പ്", en: "Print & Kerala Map" },
@@ -724,6 +727,23 @@ export default function CompanionApp() {
 
       {/* Main Content */}
       <main className="max-w-5xl w-full mx-auto px-4 py-5 sm:py-7 flex-1">
+        {/* TAB: INTERACTIVE 3D BOTS STUDIO + REAL-TIME SPEECH-TO-TEXT TALK-BACK */}
+        {tab === "bots" && (
+          <div className="space-y-5">
+            <div className="text-center max-w-2xl mx-auto">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-[#2563EB] text-xs font-bold uppercase tracking-wider">
+                Interactive 3D Calm Crew · Talk Back in Malayalam, Manglish or English
+              </span>
+              <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A] mt-2">
+                {lang === "ml"
+                  ? "നിങ്ങളുടെ 4 സഹായികളോട് നേരിട്ട് സംസാരിക്കാം"
+                  : "Talk directly to your 4 neurodivergent-friendly companions"}
+              </h2>
+            </div>
+            <ThanalBots lang={lang} onOpenCalmMode={() => setCalmOpen(true)} />
+          </div>
+        )}
+
         {/* TAB 1: NEXT-STEP VISUAL + VOICE TRANSITION GUIDE */}
         {tab === "guide" && activeRoutine && (
           <div className="space-y-5">
@@ -1514,6 +1534,7 @@ export default function CompanionApp() {
       </main>
 
       <ThanalFooter lang={lang} />
+      <FloatingBotCompanion lang={lang} onOpenCalmMode={() => setCalmOpen(true)} />
       <CalmModeOverlay open={calmOpen} lang={lang} onClose={() => setCalmOpen(false)} />
     </div>
   );

@@ -1,0 +1,292 @@
+import { VoiceDictationButton } from "@/components/VoiceDictationButton";
+import { playCalmBell, playRoutineReady, playTapChime } from "@/lib/sensoryFeedback";
+import { speakText } from "@/lib/speech";
+import { Language } from "@shared/sahachariData";
+import { Pause, Send, ShieldAlert, Sparkles, Volume2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation } from "wouter";
+
+interface FloatingBotCompanionProps {
+  lang: Language;
+  onOpenCalmMode?: () => void;
+}
+
+const FLOATING_BOTS = [
+  {
+    id: "aasha",
+    name: "Aasha",
+    nameMl: "ആശ",
+    role: "Calm Mode",
+    audioSrc: "/assets/voices/aasha.mp3",
+    image: "/manus-storage/public/async-images/B8ksOdKUb9Vr59ixqEDiJw/image-1.webp",
+    accent: "text-[#E05A3F]",
+    ring: "ring-orange-300/70",
+  },
+  {
+    id: "neela",
+    name: "Neela",
+    nameMl: "നീല",
+    role: "Steps",
+    audioSrc: "/assets/voices/neela.mp3",
+    image: "/manus-storage/public/async-images/B8ksOdKUb9Vr59ixqEDiJw/image-2.webp",
+    accent: "text-[#2563EB]",
+    ring: "ring-blue-300/70",
+  },
+  {
+    id: "kutti",
+    name: "Kutti",
+    nameMl: "കുട്ടി",
+    role: "Voice AI",
+    audioSrc: "/assets/voices/kutti.mp3",
+    image: "/manus-storage/public/async-images/B8ksOdKUb9Vr59ixqEDiJw/image-3.webp",
+    accent: "text-violet-600",
+    ring: "ring-violet-300/70",
+  },
+  {
+    id: "thanal",
+    name: "Thanal",
+    nameMl: "തണൽ",
+    role: "Care QR",
+    audioSrc: "/assets/voices/thanal.mp3",
+    image: "/manus-storage/public/async-images/B8ksOdKUb9Vr59ixqEDiJw/image-4.webp",
+    accent: "text-emerald-600",
+    ring: "ring-emerald-300/70",
+  },
+] as const;
+
+export function FloatingBotCompanion({ lang, onOpenCalmMode }: FloatingBotCompanionProps) {
+  const [, setLocation] = useLocation();
+  const [open, setOpen] = useState(false);
+  const [botId, setBotId] = useState<(typeof FLOATING_BOTS)[number]["id"]>("aasha");
+  const [speaking, setSpeaking] = useState(false);
+  const [input, setInput] = useState("");
+  const [reply, setReply] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const bot = FLOATING_BOTS.find(b => b.id === botId) ?? FLOATING_BOTS[0];
+
+  useEffect(() => {
+    return () => {
+      audioRef.current?.pause();
+    };
+  }, []);
+
+  const toggleVoice = () => {
+    if (speaking) {
+      audioRef.current?.pause();
+      setSpeaking(false);
+      return;
+    }
+    audioRef.current?.pause();
+    const audio = new Audio(bot.audioSrc);
+    audioRef.current = audio;
+    setSpeaking(true);
+    audio.onended = () => setSpeaking(false);
+    audio.onerror = () => setSpeaking(false);
+    audio.play().catch(() => setSpeaking(false));
+  };
+
+  const handleSend = (text: string) => {
+    const cleaned = text.trim();
+    if (!cleaned) return;
+    let response = "";
+    if (bot.id === "aasha") {
+      playCalmBell();
+      response =
+        lang === "ml"
+          ? `ഞാൻ കൂടെയുണ്ട്. "${cleaned}" — പതുക്കെ ശ്വസിക്കാം, നിങ്ങൾ സുരക്ഷിതമാണ്.`
+          : `I'm right here. "${cleaned}" — breathe slowly with me, you are safe.`;
+    } else if (bot.id === "neela") {
+      playTapChime();
+      response =
+        lang === "ml"
+          ? `നല്ലത്! "${cleaned}" — ഒരു സമയം ഒരു ശാന്തമായ പടി മാത്രം മുന്നോട്ട് പോകാം.`
+          : `Got it! For "${cleaned}", let's take just one calm step at a time.`;
+    } else if (bot.id === "kutti") {
+      playRoutineReady();
+      response =
+        lang === "ml"
+          ? `കേട്ടു! "${cleaned}" — ഇതിനായി ചെറിയ മലയാളം + English പടികൾ AI Builder-ൽ തയ്യാറാക്കാം.`
+          : `Heard you! "${cleaned}" — tap AI Builder to turn this into 4 calm steps.`;
+    } else {
+      playTapChime();
+      response =
+        lang === "ml"
+          ? `രേഖപ്പെടുത്തി: "${cleaned}". നിങ്ങളുടെ സുരക്ഷിത QR കെയർ പാസ്‌പോർട്ട് തയ്യാറാണ്.`
+          : `Noted safely: "${cleaned}". Your privacy-protected Emergency QR is ready in Care Circle.`;
+    }
+    setReply(response);
+    setInput("");
+    speakText(response, lang);
+  };
+
+  return (
+    <div className="no-print fixed bottom-5 right-5 z-40 flex flex-col items-end gap-3">
+      {open && (
+        <div className="w-[320px] sm:w-[350px] thanal-glass-strong rounded-[28px] p-4 shadow-2xl border border-white/90 space-y-3">
+          {/* Header */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <img
+                src={bot.image}
+                alt={bot.name}
+                className="w-10 h-10 rounded-xl object-contain bg-slate-50 p-1"
+              />
+              <div>
+                <p className="text-xs font-bold text-[#0F172A] flex items-center gap-1">
+                  <span>
+                    {bot.name} · {bot.nameMl}
+                  </span>
+                  <Sparkles className="w-3 h-3 text-[#2563EB]" />
+                </p>
+                <p className={`text-[11px] font-semibold ${bot.accent}`}>{bot.role} Helper</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={toggleVoice}
+                aria-label={`Play ${bot.name}'s voice`}
+                className={`w-8 h-8 rounded-full flex items-center justify-center border ${
+                  speaking
+                    ? "bg-[#2563EB] text-white border-[#2563EB]"
+                    : "bg-white text-slate-700 border-slate-200 hover:text-[#2563EB]"
+                }`}
+              >
+                {speaking ? <Pause className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close floating companion"
+                className="w-8 h-8 rounded-full bg-white text-slate-500 border border-slate-200 flex items-center justify-center hover:text-slate-900"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* 4-Bot Mini Switcher */}
+          <div className="grid grid-cols-4 gap-1.5">
+            {FLOATING_BOTS.map(b => (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => {
+                  audioRef.current?.pause();
+                  setSpeaking(false);
+                  setBotId(b.id);
+                  setReply(null);
+                  playTapChime();
+                }}
+                className={`rounded-2xl p-1.5 flex flex-col items-center gap-0.5 border transition-all ${
+                  b.id === botId
+                    ? "bg-white border-[#2563EB] shadow-xs"
+                    : "bg-white/60 border-transparent hover:bg-white/90"
+                }`}
+              >
+                <img src={b.image} alt={b.name} className="w-8 h-8 object-contain" />
+                <span className="text-[10px] font-bold text-slate-700">{b.name}</span>
+              </button>
+            ))}
+          </div>
+
+          {/* Speech-to-Text + Type Input */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <VoiceDictationButton
+                lang={lang}
+                label={lang === "ml" ? "സംസാരിക്കാം" : "Talk"}
+                onTranscript={t => {
+                  setInput(t);
+                  handleSend(t);
+                }}
+              />
+              {onOpenCalmMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playCalmBell();
+                    setOpen(false);
+                    onOpenCalmMode();
+                  }}
+                  className="h-9 px-3 rounded-full bg-[#E05A3F] text-white text-[11px] font-bold inline-flex items-center gap-1 hover:bg-[#C94B32]"
+                >
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  <span>{lang === "ml" ? "ശാന്തമാകൂ" : "Calm Mode"}</span>
+                </button>
+              )}
+            </div>
+            <form
+              onSubmit={e => {
+                e.preventDefault();
+                handleSend(input);
+              }}
+              className="flex items-center gap-1.5"
+            >
+              <input
+                type="text"
+                value={input}
+                onChange={e => setInput(e.target.value)}
+                placeholder={
+                  lang === "ml" ? `${bot.nameMl}-നോട് ചോദിക്കൂ...` : `Ask ${bot.name} anything...`
+                }
+                className="flex-1 h-9 rounded-full border border-slate-200 bg-white px-3 text-xs text-[#0F172A] focus:outline-none focus:border-[#2563EB]"
+              />
+              <button
+                type="submit"
+                disabled={!input.trim()}
+                aria-label="Send message to bot"
+                className="w-9 h-9 rounded-full bg-[#111111] text-white flex items-center justify-center disabled:opacity-40"
+              >
+                <Send className="w-3.5 h-3.5" />
+              </button>
+            </form>
+          </div>
+
+          {reply && (
+            <div className="rounded-2xl bg-blue-50/80 border border-blue-200/70 p-2.5 text-xs font-semibold text-[#0F172A]">
+              {reply}
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              setLocation("/app?tab=bots");
+            }}
+            className="w-full h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-xs font-bold text-[#0F172A]"
+          >
+            {lang === "ml" ? "മുഴുവൻ ബോട്ട് സ്റ്റുഡിയോ തുറക്കാം →" : "Open Full Bot Studio in App →"}
+          </button>
+        </div>
+      )}
+
+      {/* Floating Tactile 3D Bot Pill Trigger */}
+      <button
+        type="button"
+        onClick={() => {
+          playTapChime();
+          setOpen(o => !o);
+        }}
+        aria-label="Open Floating Companion Bot"
+        className={`group thanal-glass-strong rounded-full pl-2 pr-4 py-1.5 flex items-center gap-2.5 shadow-xl ring-2 ${bot.ring} hover:scale-105 transition-transform`}
+      >
+        <img
+          src={bot.image}
+          alt={bot.name}
+          className="w-10 h-10 object-contain drop-shadow-sm"
+        />
+        <div className="text-left">
+          <div className="text-xs font-extrabold text-[#0F172A] leading-tight">
+            {bot.name} · {bot.nameMl}
+          </div>
+          <div className="text-[10px] font-semibold text-[#2563EB]">
+            {open ? "Tap to minimize" : lang === "ml" ? "സഹായത്തിന് ടാപ്പ് ചെയ്യൂ" : "Tap for calm help"}
+          </div>
+        </div>
+      </button>
+    </div>
+  );
+}
