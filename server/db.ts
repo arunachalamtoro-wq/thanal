@@ -1,13 +1,26 @@
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
-import { InsertUser, users } from "../drizzle/schema";
-import { ENV } from './_core/env';
+import {
+  archivedCards,
+  carePassports,
+  InsertUser,
+  routines,
+  triggerLogs,
+  users,
+} from "../drizzle/schema";
+import {
+  CarePassportData,
+  DEFAULT_PASSPORT,
+  INITIAL_TRIGGER_LOGS,
+  PRESET_ROUTINES,
+  RoutineContext,
+  RoutineItem,
+  RoutineStep,
+  TriggerLogItem,
+} from "../shared/sahachariData";
+import { ENV } from "./_core/env";
 
-// The managed database closes a connection after about 340 seconds without
-// traffic, and TCP keep-alive does not prevent it. Keep this pool when changing
-// the file: it closes idle connections first, so a request after a quiet period
-// does not pick up a connection the server already dropped.
 const IDLE_TIMEOUT_MS = 240_000;
 const CONNECTION_LOST_CODES = new Set(["PROTOCOL_CONNECTION_LOST", "ECONNRESET", "EPIPE"]);
 
@@ -25,13 +38,10 @@ function createDb(uri: string) {
   const pool = mysql.createPool({
     uri,
     connectionLimit: 10,
-    // mysql2 closes idle connections only when maxIdle is below connectionLimit.
     maxIdle: 5,
     idleTimeout: IDLE_TIMEOUT_MS,
   });
 
-  // Retry a read once on another connection when its connection was lost.
-  // Writes are not retried: a lost connection cannot tell whether they applied.
   for (const method of ["query", "execute"] as const) {
     const run = pool[method].bind(pool) as (...args: unknown[]) => Promise<unknown>;
     const runWithRetry = async (...args: unknown[]) => {
@@ -50,7 +60,6 @@ function createDb(uri: string) {
 
 let _db: ReturnType<typeof createDb> | null = null;
 
-// Lazily create the drizzle instance so local tooling can run without a DB.
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
@@ -67,70 +76,321 @@ export async function upsertUser(user: InsertUser): Promise<void> {
   if (!user.openId) {
     throw new Error("User openId is required for upsert");
   }
-
   const db = await getDb();
-  if (!db) {
-    throw new Error("Database is not available");
+  if (!db) throw new Error("Database is not available");
+
+  const values: InsertUser = { openId: user.openId };
+  const updateSet: Record<string, unknown> = {};
+  const textFields = ["name", "email", "loginMethod"] as const;
+
+  textFields.forEach(field => {
+    const value = user[field];
+    if (value === undefined) return;
+    const normalized = value ?? null;
+    values[field] = normalized;
+    updateSet[field] = normalized;
+  });
+
+  if (user.lastSignedIn !== undefined) {
+    values.lastSignedIn = user.lastSignedIn;
+    updateSet.lastSignedIn = user.lastSignedIn;
   }
-
-  try {
-    const values: InsertUser = {
-      openId: user.openId,
-    };
-    const updateSet: Record<string, unknown> = {};
-
-    const textFields = ["name", "email", "loginMethod"] as const;
-    type TextField = (typeof textFields)[number];
-
-    const assignNullable = (field: TextField) => {
-      const value = user[field];
-      if (value === undefined) return;
-      const normalized = value ?? null;
-      values[field] = normalized;
-      updateSet[field] = normalized;
-    };
-
-    textFields.forEach(assignNullable);
-
-    if (user.lastSignedIn !== undefined) {
-      values.lastSignedIn = user.lastSignedIn;
-      updateSet.lastSignedIn = user.lastSignedIn;
-    }
-    if (user.role !== undefined) {
-      values.role = user.role;
-      updateSet.role = user.role;
-    } else if (user.openId === ENV.ownerOpenId) {
-      values.role = 'admin';
-      updateSet.role = 'admin';
-    }
-
-    if (!values.lastSignedIn) {
-      values.lastSignedIn = new Date();
-    }
-
-    if (Object.keys(updateSet).length === 0) {
-      updateSet.lastSignedIn = new Date();
-    }
-
-    await db.insert(users).values(values).onDuplicateKeyUpdate({
-      set: updateSet,
-    });
-  } catch (error) {
-    console.error("[Database] Failed to upsert user:", error);
-    throw error;
+  if (user.role !== undefined) {
+    values.role = user.role;
+    updateSet.role = user.role;
+  } else if (user.openId === ENV.ownerOpenId) {
+    values.role = "admin";
+    updateSet.role = "admin";
   }
+  if (!values.lastSignedIn) values.lastSignedIn = new Date();
+  if (Object.keys(updateSet).length === 0) updateSet.lastSignedIn = new Date();
+
+  await db.insert(users).values(values).onDuplicateKeyUpdate({ set: updateSet });
 }
 
 export async function getUserByOpenId(openId: string) {
   const db = await getDb();
-  if (!db) {
-    console.warn("[Database] Cannot get user: database not available");
-    return undefined;
-  }
-
+  if (!db) return undefined;
   const result = await db.select().from(users).where(eq(users.openId, openId)).limit(1);
-
   return result.length > 0 ? result[0] : undefined;
 }
 
-// TODO: add feature queries here as your schema grows.
+export async function listRoutines(): Promise<RoutineItem[]> {
+  const db = await getDb();
+  if (!db) return PRESET_ROUTINES;
+
+  const rows = await db.select().from(routines).orderBy(desc(routines.id));
+  if (rows.length === 0) {
+    for (const preset of PRESET_ROUTINES) {
+      await db
+        .insert(routines)
+        .values({
+          slug: preset.slug,
+          nameEn: preset.nameEn,
+          nameMl: preset.nameMl,
+          context: preset.context,
+          stepsJson: JSON.stringify(preset.steps),
+          createdBy: preset.createdBy,
+        })
+        .onDuplicateKeyUpdate({ set: { nameEn: preset.nameEn } });
+    }
+    return PRESET_ROUTINES;
+  }
+
+  return rows.map(row => ({
+    id: row.id,
+    slug: row.slug,
+    nameEn: row.nameEn,
+    nameMl: row.nameMl,
+    context: row.context as RoutineContext,
+    steps: JSON.parse(row.stepsJson) as RoutineStep[],
+    createdBy: row.createdBy,
+    createdAt: row.createdAt.toISOString(),
+  }));
+}
+
+export async function createRoutine(input: {
+  slug: string;
+  nameEn: string;
+  nameMl: string;
+  context: RoutineContext;
+  steps: RoutineStep[];
+  createdBy: string;
+}): Promise<RoutineItem> {
+  const db = await getDb();
+  if (!db) {
+    return { ...input, createdAt: new Date().toISOString() };
+  }
+
+  await db.insert(routines).values({
+    slug: input.slug,
+    nameEn: input.nameEn,
+    nameMl: input.nameMl,
+    context: input.context,
+    stepsJson: JSON.stringify(input.steps),
+    createdBy: input.createdBy,
+  });
+
+  const [created] = await db.select().from(routines).where(eq(routines.slug, input.slug)).limit(1);
+  return {
+    id: created?.id,
+    slug: input.slug,
+    nameEn: input.nameEn,
+    nameMl: input.nameMl,
+    context: input.context,
+    steps: input.steps,
+    createdBy: input.createdBy,
+    createdAt: created?.createdAt.toISOString() ?? new Date().toISOString(),
+  };
+}
+
+export async function deleteRoutineBySlug(slug: string): Promise<boolean> {
+  const db = await getDb();
+  if (!db) return true;
+  await db.delete(routines).where(eq(routines.slug, slug));
+  return true;
+}
+
+export async function listTriggerLogs(profileKey = "default"): Promise<TriggerLogItem[]> {
+  const db = await getDb();
+  if (!db) return INITIAL_TRIGGER_LOGS;
+
+  const rows = await db
+    .select()
+    .from(triggerLogs)
+    .where(eq(triggerLogs.profileKey, profileKey))
+    .orderBy(desc(triggerLogs.id))
+    .limit(50);
+
+  if (rows.length === 0) {
+    for (const seed of INITIAL_TRIGGER_LOGS) {
+      await db.insert(triggerLogs).values({
+        profileKey,
+        triggerTag: seed.triggerTag,
+        calmerTag: seed.calmerTag,
+        effectiveness: seed.effectiveness,
+        context: seed.context,
+        loggedBy: seed.loggedBy,
+        note: seed.note,
+      });
+    }
+    const seeded = await db
+      .select()
+      .from(triggerLogs)
+      .where(eq(triggerLogs.profileKey, profileKey))
+      .orderBy(desc(triggerLogs.id))
+      .limit(50);
+    return seeded.map(r => ({
+      id: r.id,
+      triggerTag: r.triggerTag,
+      calmerTag: r.calmerTag,
+      effectiveness: (r.effectiveness === 1 || r.effectiveness === 2 ? r.effectiveness : 3) as 1 | 2 | 3,
+      context: r.context as RoutineContext,
+      loggedBy: r.loggedBy,
+      note: r.note ?? "",
+      createdAt: r.createdAt.toISOString(),
+    }));
+  }
+
+  return rows.map(r => ({
+    id: r.id,
+    triggerTag: r.triggerTag,
+    calmerTag: r.calmerTag,
+    effectiveness: (r.effectiveness === 1 || r.effectiveness === 2 ? r.effectiveness : 3) as 1 | 2 | 3,
+    context: r.context as RoutineContext,
+    loggedBy: r.loggedBy,
+    note: r.note ?? "",
+    createdAt: r.createdAt.toISOString(),
+  }));
+}
+
+export async function addTriggerLog(input: {
+  profileKey?: string;
+  triggerTag: string;
+  calmerTag: string;
+  effectiveness: 1 | 2 | 3;
+  context: RoutineContext;
+  loggedBy: string;
+  note?: string;
+}): Promise<TriggerLogItem> {
+  const db = await getDb();
+  const profileKey = input.profileKey ?? "default";
+  if (!db) {
+    return {
+      triggerTag: input.triggerTag,
+      calmerTag: input.calmerTag,
+      effectiveness: input.effectiveness,
+      context: input.context,
+      loggedBy: input.loggedBy,
+      note: input.note ?? "",
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  await db.insert(triggerLogs).values({
+    profileKey,
+    triggerTag: input.triggerTag,
+    calmerTag: input.calmerTag,
+    effectiveness: input.effectiveness,
+    context: input.context,
+    loggedBy: input.loggedBy,
+    note: input.note ?? "",
+  });
+
+  const [latest] = await db
+    .select()
+    .from(triggerLogs)
+    .where(eq(triggerLogs.profileKey, profileKey))
+    .orderBy(desc(triggerLogs.id))
+    .limit(1);
+
+  return {
+    id: latest?.id,
+    triggerTag: input.triggerTag,
+    calmerTag: input.calmerTag,
+    effectiveness: input.effectiveness,
+    context: input.context,
+    loggedBy: input.loggedBy,
+    note: input.note ?? "",
+    createdAt: latest?.createdAt.toISOString() ?? new Date().toISOString(),
+  };
+}
+
+export async function getCarePassport(profileKey = "default"): Promise<CarePassportData> {
+  const db = await getDb();
+  if (!db) return DEFAULT_PASSPORT;
+
+  const [row] = await db
+    .select()
+    .from(carePassports)
+    .where(eq(carePassports.profileKey, profileKey))
+    .limit(1);
+
+  if (!row) {
+    await db
+      .insert(carePassports)
+      .values({
+        profileKey: DEFAULT_PASSPORT.profileKey,
+        displayName: DEFAULT_PASSPORT.displayName,
+        preferredLanguage: DEFAULT_PASSPORT.preferredLanguage,
+        communicationStyleEn: DEFAULT_PASSPORT.communicationStyleEn,
+        communicationStyleMl: DEFAULT_PASSPORT.communicationStyleMl,
+        emergencyContact: DEFAULT_PASSPORT.emergencyContact,
+      })
+      .onDuplicateKeyUpdate({ set: { displayName: DEFAULT_PASSPORT.displayName } });
+    return DEFAULT_PASSPORT;
+  }
+
+  return {
+    profileKey: row.profileKey,
+    displayName: row.displayName,
+    preferredLanguage: row.preferredLanguage === "en" ? "en" : "ml",
+    communicationStyleEn: row.communicationStyleEn,
+    communicationStyleMl: row.communicationStyleMl,
+    emergencyContact: row.emergencyContact,
+  };
+}
+
+export async function saveCarePassport(data: CarePassportData): Promise<CarePassportData> {
+  const db = await getDb();
+  if (!db) return data;
+
+  await db
+    .insert(carePassports)
+    .values({
+      profileKey: data.profileKey || "default",
+      displayName: data.displayName,
+      preferredLanguage: data.preferredLanguage,
+      communicationStyleEn: data.communicationStyleEn,
+      communicationStyleMl: data.communicationStyleMl,
+      emergencyContact: data.emergencyContact,
+    })
+    .onDuplicateKeyUpdate({
+      set: {
+        displayName: data.displayName,
+        preferredLanguage: data.preferredLanguage,
+        communicationStyleEn: data.communicationStyleEn,
+        communicationStyleMl: data.communicationStyleMl,
+        emergencyContact: data.emergencyContact,
+      },
+    });
+
+  return data;
+}
+
+export async function listArchivedCards() {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db.select().from(archivedCards).orderBy(desc(archivedCards.id)).limit(30);
+  return rows.map(r => ({
+    id: r.id,
+    titleEn: r.titleEn,
+    titleMl: r.titleMl,
+    routineSlug: r.routineSlug,
+    cardType: r.cardType,
+    storageKey: r.storageKey,
+    publicUrl: r.publicUrl,
+    createdAt: r.createdAt.toISOString(),
+  }));
+}
+
+export async function saveArchivedCard(input: {
+  titleEn: string;
+  titleMl: string;
+  routineSlug: string;
+  cardType: string;
+  storageKey: string;
+  publicUrl: string;
+}) {
+  const db = await getDb();
+  if (!db) {
+    return { id: Date.now(), ...input, createdAt: new Date().toISOString() };
+  }
+  await db.insert(archivedCards).values(input);
+  const [latest] = await db.select().from(archivedCards).orderBy(desc(archivedCards.id)).limit(1);
+  return {
+    id: latest?.id ?? Date.now(),
+    ...input,
+    createdAt: latest?.createdAt.toISOString() ?? new Date().toISOString(),
+  };
+}
