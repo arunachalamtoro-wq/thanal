@@ -321,9 +321,9 @@ export default function CompanionApp() {
   const handoffMessage = useMemo(() => {
     const latest = logs[0];
     if (lang === "ml") {
-      return `സഹചാരി കെയർ ഹാൻഡ്ഓഫ് (${passport.displayName})\n• ആശയവിനിമയം: ${passport.communicationStyleMl}\n• ശ്രദ്ധിക്കേണ്ടവ: ${topTriggers.join(", ") || "പെട്ടെന്നുള്ള ശബ്ദം"}\n• ശാന്തമാക്കാൻ സഹായിക്കുന്നത്: ${topCalmers.join(", ") || "2 മിനിറ്റ് സൂചന, വെള്ളം"}${latest ? `\n• അവസാന കുറിപ്പ് (${latest.loggedBy}): ${latest.note || latest.calmerTag}` : ""}\n• ബന്ധപ്പെടാൻ: ${passport.emergencyContact}`;
+      return `തണൽ (Thanal) കെയർ ഹാൻഡ്ഓഫ് (${passport.displayName})\n• ആശയവിനിമയം: ${passport.communicationStyleMl}\n• ശ്രദ്ധിക്കേണ്ടവ: ${topTriggers.join(", ") || "പെട്ടെന്നുള്ള ശബ്ദം"}\n• ശാന്തമാക്കാൻ സഹായിക്കുന്നത്: ${topCalmers.join(", ") || "2 മിനിറ്റ് സൂചന, വെള്ളം"}${latest ? `\n• അവസാന കുറിപ്പ് (${latest.loggedBy}): ${latest.note || latest.calmerTag}` : ""}\n• ബന്ധപ്പെടാൻ: ${passport.emergencyContact}`;
     }
-    return `Sahachari Care Handoff (${passport.displayName})\n• Communication: ${passport.communicationStyleEn}\n• Key Triggers: ${topTriggers.join(", ") || "Sudden loud noise"}\n• What Calms Best: ${topCalmers.join(", ") || "2-minute warning, water"}${latest ? `\n• Latest Note (${latest.loggedBy}): ${latest.note || latest.calmerTag}` : ""}\n• Contact: ${passport.emergencyContact}`;
+    return `Thanal (തണൽ) Care Handoff (${passport.displayName})\n• Communication: ${passport.communicationStyleEn}\n• Key Triggers: ${topTriggers.join(", ") || "Sudden loud noise"}\n• What Calms Best: ${topCalmers.join(", ") || "2-minute warning, water"}${latest ? `\n• Latest Note (${latest.loggedBy}): ${latest.note || latest.calmerTag}` : ""}\n• Contact: ${passport.emergencyContact}`;
   }, [lang, passport, topTriggers, topCalmers, logs]);
 
   const handleNextStep = () => {
@@ -361,13 +361,13 @@ export default function CompanionApp() {
         <div className="max-w-5xl mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
           <Link href="/" className="flex items-center gap-2.5">
             <img
-              src="/manus-storage/public/async-images/6Ny520KeSiVkedDVIaEWCq/image-2.webp"
-              alt="Sahachari"
-              className="w-9 h-9 rounded-xl object-cover border border-[#1B5E53]/20"
+              src="/manus-storage/public/async-images/VRku7a1Rkq5Wn1Y9YT2Pe8/image-3.webp"
+              alt="Thanal"
+              className="w-9 h-9 rounded-xl object-contain"
             />
             <div>
-              <div className="font-display font-bold text-lg leading-none text-[#143D36]">
-                Sahachari · സഹചാരി
+              <div className="font-display font-bold text-lg leading-none text-[#0F172A]">
+                Thanal <span className="text-[#2563EB]">· തണൽ</span>
               </div>
               <div className="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
                 {isOnline ? (

@@ -4,10 +4,13 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --font-sans: "Plus Jakarta Sans", "Anek Malayalam", system-ui, -apple-system, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Gayathri", "Anek Malayalam", sans-serif;
+  --font-serif-editorial: "Instrument Serif", "Noto Serif Malayalam", Georgia, serif;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 6px);
+  --radius-xl: calc(var(--radius) + 4px);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -27,43 +30,46 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --font-display: "Fraunces", "Noto Sans Malayalam", Georgia, serif;
-  --font-sans: "Plus Jakarta Sans", "Noto Sans Malayalam", system-ui, -apple-system, sans-serif;
 }
 
 :root {
-  --radius: 0.875rem;
-  --background: #FAF7F2;
-  --foreground: #182623;
+  --radius: 1rem;
+  --background: #FFFFFF;
+  --foreground: #0F172A;
   --card: #FFFFFF;
-  --card-foreground: #182623;
+  --card-foreground: #0F172A;
   --popover: #FFFFFF;
-  --popover-foreground: #182623;
-  --primary: #1B5E53;
-  --primary-foreground: #FAF7F2;
-  --secondary: #E6F0EC;
-  --secondary-foreground: #143D36;
-  --muted: #F1ECE3;
-  --muted-foreground: #4C5F5A;
-  --accent: #C75B39;
+  --popover-foreground: #0F172A;
+  --primary: #111111;
+  --primary-foreground: #FFFFFF;
+  --secondary: #F4F7FA;
+  --secondary-foreground: #0F172A;
+  --muted: #F8FAFC;
+  --muted-foreground: #64748B;
+  --accent: #2563EB;
   --accent-foreground: #FFFFFF;
-  --destructive: #B43D2C;
+  --destructive: #E05A3F;
   --destructive-foreground: #FFFFFF;
-  --border: #DDD5C7;
-  --input: #DDD5C7;
-  --ring: #1B5E53;
+  --border: #E5E7EB;
+  --input: #E5E7EB;
+  --ring: #2563EB;
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
+  html {
+    scroll-behavior: smooth;
+  }
   body {
     @apply bg-background text-foreground antialiased;
-    font-family: "Plus Jakarta Sans", "Noto Sans Malayalam", system-ui, sans-serif;
+    font-family: var(--font-sans);
+    line-height: 1.65;
   }
-  h1, h2, h3, .font-display {
-    font-family: "Fraunces", "Noto Sans Malayalam", Georgia, serif;
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.025em;
   }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]),
@@ -72,13 +78,22 @@
   }
 }
 
+.font-editorial {
+  font-family: var(--font-serif-editorial);
+  letter-spacing: -0.01em;
+}
+
+.thanal-card-shadow {
+  box-shadow: 0 12px 40px -12px rgba(15, 23, 42, 0.08), 0 2px 8px -2px rgba(15, 23, 42, 0.04);
+}
+
 @keyframes sahachari-breathe {
   0%, 100% {
-    transform: scale(0.86);
+    transform: scale(0.88);
     opacity: 0.82;
   }
   50% {
-    transform: scale(1.12);
+    transform: scale(1.1);
     opacity: 1;
   }
 }
@@ -102,9 +117,9 @@
 
 .sahachari-high-contrast {
   --background: #FFFFFF;
-  --foreground: #0A1412;
-  --border: #143D36;
-  --muted-foreground: #182623;
+  --foreground: #000000;
+  --border: #111111;
+  --muted-foreground: #1E293B;
 }
 
 .sahachari-large-text {
@@ -114,14 +129,14 @@
 @media print {
   body {
     background: #FFFFFF !important;
-    color: #111817 !important;
+    color: #0F172A !important;
   }
   .no-print {
     display: none !important;
   }
   .print-sheet {
     box-shadow: none !important;
-    border: 1.5px solid #1B5E53 !important;
+    border: 1.5px solid #0F172A !important;
     margin: 0 !important;
     max-width: 100% !important;
     break-inside: avoid;
