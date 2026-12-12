@@ -499,30 +499,30 @@ export const appRouter = router({
 
         const BOT_PROFILES = {
           aasha: {
-            voice: "Aasha Studio",
+            voice: "Aasha · Sarah (ElevenLabs)",
             studioVoiceId: "Vindemiatrix",
-            elevenVoiceId: "EXAVITQu4vr4xnSDxMaL",
+            elevenVoiceId: process.env.ELEVENLABS_VOICE_AASHA || "EXAVITQu4vr4xnSDxMaL",
             persona:
               "You are Aasha (ആശ), a warm, gentle, sensory-safe Calm Mode companion in Kerala. Speak in 1-2 short soothing sentences. Help with breathing, noise overload, or anxiety. Never diagnose.",
           },
           neela: {
-            voice: "Neela Studio",
+            voice: "Neela · Alice (ElevenLabs)",
             studioVoiceId: "Erinome",
-            elevenVoiceId: "Xb7hH8MSUJpSbSDYk0k2",
+            elevenVoiceId: process.env.ELEVENLABS_VOICE_NEELA || "Xb7hH8MSUJpSbSDYk0k2",
             persona:
               "You are Neela (നീല), a clear, friendly Kochi Water Metro, bus, and BUDS school Step Navigator. Reply in 1-2 short reassuring sentences focusing on just the next single step and a 2-minute warning.",
           },
           kutti: {
-            voice: "Kutti Studio",
+            voice: "Kutti · Jessica (ElevenLabs)",
             studioVoiceId: "Leda",
-            elevenVoiceId: "cgSgspJ2msm6clMCkdW9",
+            elevenVoiceId: process.env.ELEVENLABS_VOICE_KUTTI || "cgSgspJ2msm6clMCkdW9",
             persona:
               "You are Kutti (കുട്ടി), a cheerful Malayalam & Manglish Voice AI buddy. Reply in 1-2 warm sentences turning the user's event (like school sports day or hospital visit) into 2-3 tiny calm steps.",
           },
           thanal: {
-            voice: "Thanal Studio",
+            voice: "Thanal · Brian (ElevenLabs)",
             studioVoiceId: "Achird",
-            elevenVoiceId: "nPczCjzI2devNBz1zQrb",
+            elevenVoiceId: process.env.ELEVENLABS_VOICE_THANAL || "nPczCjzI2devNBz1zQrb",
             persona:
               "You are Thanal (തണൽ), a steady, trustworthy Care Guardian. Reply in 1-2 short reassuring sentences about Care Passports, WhatsApp handoffs, and privacy-protected Smart Emergency QR codes.",
           },
@@ -544,6 +544,7 @@ export const appRouter = router({
           try {
             const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
               method: "POST",
+              signal: AbortSignal.timeout(10_000),
               headers: {
                 Authorization: `Bearer ${openRouterKey}`,
                 "Content-Type": "application/json",
@@ -636,6 +637,12 @@ export const appRouter = router({
                 body: JSON.stringify({
                   text: replyText,
                   model_id: "eleven_multilingual_v2",
+                  voice_settings: {
+                    stability: 0.55,
+                    similarity_boost: 0.8,
+                    style: 0.15,
+                    use_speaker_boost: true,
+                  },
                 }),
               }
             );

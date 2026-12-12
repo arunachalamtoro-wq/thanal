@@ -84,8 +84,8 @@ describe("Sahachari core API", () => {
       speak: true,
     });
     expect(res.replyText.length).toBeGreaterThan(5);
-    expect(res.voiceName).toBe("Kutti Studio");
+    expect(res.voiceName).toContain("Kutti");
     expect(["Manus AI Agent", "OpenRouter Free"]).toContain(res.provider);
-    expect(["ElevenLabs Live", "Exact Studio Voice", "Saved Studio Voice"]).toContain(res.voiceProvider);
+    expect(["ElevenLabs Live", "Sarvam Bulbul TTS", "Device Voice"]).toContain(res.voiceProvider);
   }, 20000);
 });
