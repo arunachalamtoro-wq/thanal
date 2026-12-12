@@ -180,17 +180,39 @@ export default function Home() {
       });
 
       gsap.from(".bento-card", {
-        y: 22,
+        y: 36,
+        rotateX: 14,
+        scale: 0.95,
+        transformPerspective: 1200,
         opacity: 0,
-        duration: 0.65,
+        duration: 0.82,
         stagger: 0.1,
         ease: "sahachariCalm",
         clearProps: "transform,opacity",
         scrollTrigger: {
           trigger: ".bento-grid",
-          start: "top 84%",
+          start: "top 85%",
           once: true,
         },
+      });
+
+      // 3D ScrollTrigger depth parallax on interactive showcase cards
+      gsap.utils.toArray<HTMLElement>(".parallax-3d").forEach(el => {
+        gsap.fromTo(
+          el,
+          { y: 32, rotateX: 8, transformPerspective: 1200 },
+          {
+            y: -18,
+            rotateX: -3,
+            ease: "none",
+            scrollTrigger: {
+              trigger: el,
+              start: "top bottom",
+              end: "bottom top",
+              scrub: true,
+            },
+          }
+        );
       });
 
       // 7. Smooth GSAP text parallax on editorial headings
@@ -426,19 +448,45 @@ export default function Home() {
         </div>
       </section>
 
+      {/* KINETIC BILINGUAL MARQUEE STRIP */}
+      <div className="border-y border-slate-100 bg-slate-50/70 py-3.5 overflow-hidden select-none">
+        <div className="thanal-marquee-track flex items-center gap-8 text-xs sm:text-sm font-semibold text-slate-500">
+          {[0, 1].map(loopIdx => (
+            <div key={loopIdx} className="flex items-center gap-8 pr-8">
+              <span className="text-[#0F172A] font-bold">Thanal · തണൽ</span>
+              <span>•</span>
+              <span className="font-editorial italic text-base text-[#2563EB]">Kochi Water Metro</span>
+              <span>•</span>
+              <span>293 Kudumbashree BUDS Schools</span>
+              <span>•</span>
+              <span className="text-emerald-600 font-bold">100% Offline Ready</span>
+              <span>•</span>
+              <span className="font-editorial italic text-base text-[#E05A3F]">1-Tap ശാന്തമാകൂ Calm Mode</span>
+              <span>•</span>
+              <span>Malayalam &amp; Manglish Voice AI</span>
+              <span>•</span>
+              <span>₹5 Printable A4 QR Card</span>
+              <span>•</span>
+              <span>RPwD Act 2016 Section 2(ze)</span>
+              <span>•</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* SECTION 2: MEET YOUR CALM CREW (Responsive 3D Clay Stage + Glassmorphic Crew Tags) */}
       <section id="crew" className="reveal-section bg-white pt-10 pb-16 sm:py-20">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 text-center">
-          <h2 className="text-3xl sm:text-5xl font-extrabold tracking-[-0.03em] text-[#0F172A] leading-tight">
+          <h2 className="text-parallax text-3xl sm:text-5xl font-extrabold tracking-[-0.03em] text-[#0F172A] leading-tight">
             {lang === "ml" ? (
               <>
                 ചെറിയൊരു സഹചാരി.
-                <span className="block">വലിയൊരു ആശ്വാസം.</span>
+                <span className="block font-editorial italic font-normal text-[#2563EB] mt-1">വലിയൊരു ആശ്വാസം.</span>
               </>
             ) : (
               <>
                 A gentle companion.
-                <span className="block">A lot more calm.</span>
+                <span className="block font-editorial italic font-normal text-[#2563EB] mt-1">A lot more calm.</span>
               </>
             )}
           </h2>
@@ -676,7 +724,7 @@ export default function Home() {
             </div>
 
             {/* Interactive Phone Mockup Preview */}
-            <div className="lg:col-span-6 flex justify-center">
+            <div className="parallax-3d lg:col-span-6 flex justify-center">
               <div className="w-full max-w-[330px] rounded-[42px] bg-[#0F172A] p-3 shadow-2xl shadow-slate-900/15">
                 <div className="rounded-[32px] bg-gradient-to-b from-sky-50/50 to-white overflow-hidden p-5 space-y-4">
                   <div className="w-20 h-1.5 rounded-full bg-slate-200 mx-auto" />

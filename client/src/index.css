@@ -120,6 +120,46 @@
   animation: thanal-orb-drift 14s ease-in-out infinite;
 }
 
+.thanal-perspective {
+  perspective: 1200px;
+}
+
+.thanal-3d-card {
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
+}
+
+.thanal-3d-pop {
+  transform: translateZ(36px);
+}
+
+@keyframes thanal-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.thanal-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: thanal-marquee 28s linear infinite;
+}
+
+.thanal-marquee-track:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thanal-marquee-track,
+  .thanal-orb {
+    animation: none;
+  }
+}
+
 @keyframes sahachari-breathe {
   0%, 100% {
     transform: scale(0.88);
