@@ -244,15 +244,15 @@ export default function Home() {
 
       {/* Frosted Glassmorphic Minimalist Header */}
       <header className="sticky top-3 z-40 px-3 sm:px-6">
-        <div className="max-w-6xl mx-auto thanal-glass-strong rounded-full px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
-          <Link href="/" className="flex items-center gap-2 shrink-0">
+        <div className="max-w-6xl mx-auto thanal-glass-strong rounded-full px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-1.5 sm:gap-4">
+          <Link href="/" className="flex items-center gap-2 min-w-0 shrink">
             <img
               src={THANAL_LOGO}
               alt="Thanal logo"
-              className="w-8 h-8 rounded-lg object-contain"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg object-contain shrink-0"
             />
-            <span className="font-display font-bold text-base sm:text-lg tracking-tight text-[#0F172A]">
-              Thanal <span className="text-[#2563EB] font-semibold">· തണൽ</span>
+            <span className="font-display font-bold text-sm sm:text-lg tracking-tight text-[#0F172A] truncate">
+              Thanal <span className="text-[#2563EB] font-semibold hidden sm:inline">· തണൽ</span>
             </span>
           </Link>
 
@@ -271,7 +271,7 @@ export default function Home() {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <AuthControl lang={lang} />
             <button
               type="button"
@@ -279,15 +279,16 @@ export default function Home() {
                 playTapChime();
                 toggleLang();
               }}
-              className="h-9 px-3 rounded-full bg-white/80 backdrop-blur-md border border-slate-200/80 text-xs font-semibold text-slate-700 flex items-center gap-1.5 hover:bg-slate-100 transition-colors"
+              className="h-9 px-2.5 sm:px-3 rounded-full bg-white/80 backdrop-blur-md border border-slate-200/80 text-xs font-semibold text-slate-700 flex items-center gap-1 hover:bg-slate-100 transition-colors"
             >
               <Languages className="w-3.5 h-3.5 text-[#2563EB]" />
-              <span>{lang === "ml" ? "English" : "മലയാളം"}</span>
+              <span className="sm:hidden">{lang === "ml" ? "EN" : "മല"}</span>
+              <span className="hidden sm:inline">{lang === "ml" ? "English" : "മലയാളം"}</span>
             </button>
             <Link
               href="/app"
               onClick={() => playTapChime()}
-              className="h-9 px-4 rounded-full bg-[#111111] text-white font-semibold text-xs sm:text-sm inline-flex items-center gap-1.5 hover:bg-[#262626] transition-all shadow-sm"
+              className="h-9 px-3 sm:px-4 rounded-full bg-[#111111] text-white font-semibold text-xs sm:text-sm inline-flex items-center gap-1.5 hover:bg-[#262626] transition-all shadow-sm whitespace-nowrap"
             >
               <span>{lang === "ml" ? "തുടങ്ങാം" : "Get Started"}</span>
             </Link>
