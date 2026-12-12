@@ -2,8 +2,19 @@ import { gsap, prefersReducedMotion } from "@/lib/gsapSetup";
 import { playCalmBell, playRoutineReady, playTapChime } from "@/lib/sensoryFeedback";
 import { speakText } from "@/lib/speech";
 import { Language } from "@shared/sahachariData";
-import { ArrowUpRight, Sparkles, Volume2 } from "lucide-react";
-import { useState } from "react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  CheckCircle2,
+  Lock,
+  Pause,
+  ShieldCheck,
+  Sparkles,
+  Unlock,
+  Volume2,
+  Wind,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 
 interface ThanalBotsProps {
@@ -17,6 +28,8 @@ const BOTS = [
     index: "01",
     name: "Aasha",
     nameMl: "ആശ",
+    voicePersona: "Gentle Soothing Voice",
+    audioSrc: "/assets/voices/aasha.mp3",
     image: "/manus-storage/public/async-images/B8ksOdKUb9Vr59ixqEDiJw/image-1.webp",
     accent: "text-[#E05A3F]",
     glow: "rgba(224, 90, 63, 0.16)",
@@ -26,7 +39,7 @@ const BOTS = [
     taglineEn: "Breathe slower. Feel safe.",
     taglineMl: "പതുക്കെ ശ്വസിക്കാം, പേടിക്കേണ്ട.",
     voiceMl: "നമസ്കാരം, ഞാൻ ആശ. ശബ്ദം കൂടുമ്പോൾ നമുക്ക് പതുക്കെ ശ്വസിക്കാം.",
-    voiceEn: "Hello, I am Aasha. Whenever things feel loud, we can breathe slowly together.",
+    voiceEn: "Namaskaram, I am Aasha. Whenever crowds or loud sounds feel too much, breathe slowly with me.",
     descEn:
       "Clears screen noise into an 8-second breathing ring and 4 tap-to-speak Malayalam crisis cards.",
     descMl:
@@ -40,6 +53,8 @@ const BOTS = [
     index: "02",
     name: "Neela",
     nameMl: "നീല",
+    voicePersona: "Clear Friendly Guide",
+    audioSrc: "/assets/voices/neela.mp3",
     image: "/manus-storage/public/async-images/B8ksOdKUb9Vr59ixqEDiJw/image-2.webp",
     accent: "text-[#2563EB]",
     glow: "rgba(37, 99, 235, 0.16)",
@@ -49,7 +64,7 @@ const BOTS = [
     taglineEn: "One calm step at a time.",
     taglineMl: "ഒരു സമയം ഒരു പടി മാത്രം.",
     voiceMl: "നമസ്കാരം, ഞാൻ നീല. വാട്ടർ മെട്രോയും ബസ്സും ഓരോ പടിയായി നമുക്ക് പോകാം.",
-    voiceEn: "Hello, I am Neela. Let us move through Water Metro, bus, and school one calm step at a time.",
+    voiceEn: "Hello, I am Neela, your step navigator. We take just one calm step at a time.",
     descEn:
       "Guides Water Metro, bus, BUDS school, and PHC hospital transitions one calm picture at a time.",
     descMl:
@@ -63,6 +78,8 @@ const BOTS = [
     index: "03",
     name: "Kutti",
     nameMl: "കുട്ടി",
+    voicePersona: "Bright Youthful Buddy",
+    audioSrc: "/assets/voices/kutti.mp3",
     image: "/manus-storage/public/async-images/B8ksOdKUb9Vr59ixqEDiJw/image-3.webp",
     accent: "text-violet-600",
     glow: "rgba(124, 58, 237, 0.16)",
@@ -72,7 +89,7 @@ const BOTS = [
     taglineEn: "Speak it. We break it down.",
     taglineMl: "പറയൂ, ചെറിയ പടികളാക്കാം.",
     voiceMl: "നമസ്കാരം, ഞാൻ കുട്ടി. മലയാളത്തിലോ മംഗ്ലീഷിലോ പറയൂ, ഞാൻ സ്റ്റെപ്പുകൾ ഉണ്ടാക്കിത്തരാം.",
-    voiceEn: "Hi, I am Kutti. Speak in Malayalam or Manglish and I will turn any task into calm steps.",
+    voiceEn: "Hi! I am Kutti, your Malayalam and Manglish voice buddy! Tell me tomorrow's plan.",
     descEn:
       "Listens to Malayalam or Manglish speech with gentle chimes & haptics and builds 4–5 calm steps.",
     descMl:
@@ -86,31 +103,83 @@ const BOTS = [
     index: "04",
     name: "Thanal",
     nameMl: "തണൽ",
+    voicePersona: "Warm Guardian Voice",
+    audioSrc: "/assets/voices/thanal.mp3",
     image: "/manus-storage/public/async-images/B8ksOdKUb9Vr59ixqEDiJw/image-4.webp",
     accent: "text-emerald-600",
     glow: "rgba(5, 150, 105, 0.16)",
     badgeBg: "bg-emerald-50/90 border-emerald-200/80",
-    taskEn: "Care & ₹5 A4 Card",
-    taskMl: "കെയർ & A4 കാർഡ്",
-    taglineEn: "Share care, online or paper.",
-    taglineMl: "WhatsApp + ₹5 A4 കാർഡ്.",
-    voiceMl: "നമസ്കാരം, ഞാൻ തണൽ. നിങ്ങളുടെ കെയർ പാസ്‌പോർട്ടും A4 കാർഡും ഞാൻ സൂക്ഷിക്കാം.",
-    voiceEn: "Hello, I am Thanal. I keep your WhatsApp Care Passport and printable A4 pocket cards ready.",
+    taskEn: "Care & Smart QR",
+    taskMl: "കെയർ & QR പാസ്‌പോർട്ട്",
+    taglineEn: "Share care, protect privacy.",
+    taglineMl: "WhatsApp + സുരക്ഷിത QR.",
+    voiceMl: "നമസ്കാരം, ഞാൻ തണൽ. നിങ്ങളുടെ കെയർ പാസ്‌പോർട്ടും സുരക്ഷിത QR കോഡും ഞാൻ സൂക്ഷിക്കാം.",
+    voiceEn: "Welcome, I am Thanal, your care guardian. I protect your Smart Emergency QR code.",
     descEn:
-      "Remembers what calms best, sends 1-tap WhatsApp Care Passports, and prints ₹5 QR pocket cards.",
+      "Remembers what calms best, sends WhatsApp Care Passports, and guards consent-based Emergency QRs.",
     descMl:
-      "WhatsApp വഴി കെയർ പാസ്‌പോർട്ട് അയക്കുകയും ₹5 A4 QR കാർഡ് പ്രിന്റ് ചെയ്യുകയും ചെയ്യുന്നു.",
+      "WhatsApp ഹാൻഡ്ഓഫും സമ്മതത്തോടെയുള്ള സുരക്ഷിത QR പാസ്‌പോർട്ടും ഒരുക്കുന്നു.",
     actionEn: "Open Care Circle",
     actionMl: "കെയർ ഹാൻഡ്ഓഫ്",
     route: "/app?tab=care",
   },
 ] as const;
 
+const NEELA_MINI_STEPS = [
+  { ml: "1. QR ടിക്കറ്റ് കൈയിൽ പിടിക്കാം", en: "Hold Kochi Water Metro QR ticket" },
+  { ml: "2. ജനലിന് അടുത്തുള്ള ശാന്തമായ സീറ്റ്", en: "Sit by the calm window seat" },
+  { ml: "3. 2 മിനിറ്റ് മുൻകൂട്ടി ഇറങ്ങാൻ സൂചന", en: "Gentle 2-minute arrival warning" },
+];
+
+const KUTTI_MINI_DEMOS = {
+  sports: {
+    prompt: "Naale schoolil sports day undu. Prepare cheyyanam.",
+    steps: [
+      "വെള്ളക്കുപ്പിയും ഹെഡ്ഫോണും ബാഗിൽ വെക്കാം · Pack water & ear defenders",
+      "വിസിൽ ശബ്ദം ഉണ്ടാകാം — പേടിക്കേണ്ട · Expect whistles & claps",
+      "ടീച്ചറുടെ കൂടെ തണലുള്ള സ്ഥലം കണ്ടെത്താം · Find a quiet shade spot",
+    ],
+  },
+  hospital: {
+    prompt: "Kakkanad PHC asupathriyil blood testinu pokanam.",
+    steps: [
+      "ടോക്കൺ എടുത്ത് ശാന്തമായി ഇരിക്കാം · Take token & sit calmly",
+      "പേരു വിളിക്കുമ്പോൾ 2 മിനിറ്റ് സൂചന · 2-minute cue before turn",
+      "കഴിഞ്ഞാലുടൻ വെള്ളം കുടിച്ച് വീട്ടിലേക്ക് · Sip water & head home",
+    ],
+  },
+};
+
 export function ThanalBots({ lang, onOpenCalmMode }: ThanalBotsProps) {
   const [, setLocation] = useLocation();
-  const [activeId, setActiveId] = useState<string>("aasha");
+  const [activeId, setActiveId] = useState<(typeof BOTS)[number]["id"]>("aasha");
+  const [speakingBotId, setSpeakingBotId] = useState<string | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const [aashaBreathing, setAashaBreathing] = useState(false);
+  const [aashaPhase, setAashaPhase] = useState<"in" | "out">("in");
+  const [neelaStep, setNeelaStep] = useState(0);
+  const [kuttiPreset, setKuttiPreset] = useState<"sports" | "hospital">("sports");
+  const [thanalShowEmergency, setThanalShowEmergency] = useState(false);
 
   const activeBot = BOTS.find(b => b.id === activeId) ?? BOTS[0];
+
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!aashaBreathing) return;
+    const timer = window.setInterval(() => {
+      setAashaPhase(p => (p === "in" ? "out" : "in"));
+    }, 3500);
+    return () => window.clearInterval(timer);
+  }, [aashaBreathing]);
 
   const handleLaunch = (route: string) => {
     if (route === "calm") {
@@ -122,11 +191,25 @@ export function ThanalBots({ lang, onOpenCalmMode }: ThanalBotsProps) {
     setLocation(route);
   };
 
-  const handleVoiceGreet = (bot: (typeof BOTS)[number], e: React.MouseEvent) => {
-    e.stopPropagation();
+  const stopVoice = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+    setSpeakingBotId(null);
+  };
+
+  const handleVoiceGreet = (bot: (typeof BOTS)[number], e?: React.MouseEvent) => {
+    e?.stopPropagation();
     setActiveId(bot.id);
-    playRoutineReady();
-    speakText(lang === "ml" ? bot.voiceMl : bot.voiceEn, lang);
+
+    if (speakingBotId === bot.id) {
+      stopVoice();
+      return;
+    }
+
+    stopVoice();
+    setSpeakingBotId(bot.id);
 
     if (!prefersReducedMotion()) {
       const img = document.getElementById(`bot-img-${bot.id}`);
@@ -138,6 +221,18 @@ export function ThanalBots({ lang, onOpenCalmMode }: ThanalBotsProps) {
         );
       }
     }
+
+    const audio = new Audio(bot.audioSrc);
+    audioRef.current = audio;
+    audio.onended = () => setSpeakingBotId(null);
+    audio.onerror = () => {
+      setSpeakingBotId(null);
+      speakText(lang === "ml" ? bot.voiceMl : bot.voiceEn, lang);
+    };
+    audio.play().catch(() => {
+      setSpeakingBotId(null);
+      speakText(lang === "ml" ? bot.voiceMl : bot.voiceEn, lang);
+    });
   };
 
   const handlePointerMove = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -159,6 +254,7 @@ export function ThanalBots({ lang, onOpenCalmMode }: ThanalBotsProps) {
       <div className="thanal-perspective grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 text-left">
         {BOTS.map(bot => {
           const selected = bot.id === activeId;
+          const isSpeaking = speakingBotId === bot.id;
           return (
             <div
               key={bot.id}
@@ -169,13 +265,12 @@ export function ThanalBots({ lang, onOpenCalmMode }: ThanalBotsProps) {
                 playTapChime();
               }}
               className={`bot-card thanal-3d-card relative overflow-hidden rounded-[30px] p-5 thanal-glass-strong flex flex-col justify-between gap-4 cursor-pointer ${
-                selected ? "ring-2 ring-[#2563EB]/40 shadow-xl" : "hover:shadow-lg"
+                selected ? "ring-2 ring-[#2563EB]/45 shadow-xl" : "hover:shadow-lg"
               }`}
               style={{
                 backgroundImage: `radial-gradient(circle at 80% 15%, ${bot.glow} 0%, transparent 60%)`,
               }}
             >
-              {/* Oversized Creative Editorial Ghost Number */}
               <span
                 aria-hidden="true"
                 className="pointer-events-none select-none font-editorial italic text-7xl text-slate-900/[0.045] absolute -top-2 right-3 leading-none"
@@ -193,15 +288,18 @@ export function ThanalBots({ lang, onOpenCalmMode }: ThanalBotsProps) {
                   <button
                     type="button"
                     onClick={e => handleVoiceGreet(bot, e)}
-                    title={lang === "ml" ? "ശബ്ദം കേൾക്കാം" : "Hear bot greeting"}
-                    className="w-8 h-8 rounded-full bg-white/90 border border-slate-200/80 text-slate-700 flex items-center justify-center hover:text-[#2563EB] hover:border-[#2563EB] transition-colors"
-                    aria-label={`Hear ${bot.name} speak`}
+                    title={isSpeaking ? "Stop voice" : `Play ${bot.name}'s studio voice`}
+                    className={`w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${
+                      isSpeaking
+                        ? "bg-[#2563EB] border-[#2563EB] text-white animate-pulse"
+                        : "bg-white/90 border-slate-200/80 text-slate-700 hover:text-[#2563EB] hover:border-[#2563EB]"
+                    }`}
+                    aria-label={`Play ${bot.name} studio voice`}
                   >
-                    <Volume2 className="w-3.5 h-3.5" />
+                    {isSpeaking ? <Pause className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
                   </button>
                 </div>
 
-                {/* Floating 3D Pop-Out GPT-Image-2.5 Bot */}
                 <div className="thanal-3d-pop w-36 h-36 mx-auto my-1 flex items-center justify-center">
                   <img
                     id={`bot-img-${bot.id}`}
@@ -218,10 +316,10 @@ export function ThanalBots({ lang, onOpenCalmMode }: ThanalBotsProps) {
                       · {bot.nameMl}
                     </span>
                   </h3>
-                  <p className={`text-xs font-semibold mt-0.5 ${bot.accent}`}>
-                    {lang === "ml" ? bot.taglineMl : bot.taglineEn}
+                  <p className={`text-[11px] font-bold mt-0.5 ${bot.accent}`}>
+                    {bot.voicePersona}
                   </p>
-                  <p className="text-xs text-slate-500 mt-2 leading-relaxed">
+                  <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
                     {lang === "ml" ? bot.descMl : bot.descEn}
                   </p>
                 </div>
@@ -240,7 +338,7 @@ export function ThanalBots({ lang, onOpenCalmMode }: ThanalBotsProps) {
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </button>
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  3D Live
+                  {isSpeaking ? "Speaking..." : "Tap to Try"}
                 </span>
               </div>
             </div>
@@ -248,42 +346,217 @@ export function ThanalBots({ lang, onOpenCalmMode }: ThanalBotsProps) {
         })}
       </div>
 
-      {/* Interactive Selected Bot Spotlight Bar */}
-      <div className="thanal-glass-strong rounded-[28px] p-5 sm:p-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-left">
-        <div className="flex items-center gap-4">
-          <img
-            src={activeBot.image}
-            alt={activeBot.name}
-            className="w-16 h-16 rounded-2xl object-contain bg-slate-50/80 p-1.5 shrink-0"
-          />
-          <div>
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Active Companion · {activeBot.name} ({activeBot.nameMl})</span>
+      {/* INTERACTIVE LIVE BOT WORKSPACE */}
+      <div className="thanal-glass-strong rounded-[30px] p-5 sm:p-6 text-left space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200/70">
+          <div className="flex items-center gap-3.5">
+            <img
+              src={activeBot.image}
+              alt={activeBot.name}
+              className="w-14 h-14 rounded-2xl object-contain bg-slate-50/90 p-1 shrink-0"
+            />
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>
+                  Live Interactive Stage · {activeBot.name} ({activeBot.nameMl}) ·{" "}
+                  {activeBot.voicePersona}
+                </span>
+              </div>
+              <p className="text-sm font-semibold text-[#0F172A] mt-0.5">
+                "{lang === "ml" ? activeBot.voiceMl : activeBot.voiceEn}"
+              </p>
             </div>
-            <p className="text-sm sm:text-base font-semibold text-[#0F172A] mt-0.5">
-              "{lang === "ml" ? activeBot.voiceMl : activeBot.voiceEn}"
-            </p>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={e => handleVoiceGreet(activeBot, e)}
+              className={`h-10 px-4 rounded-full font-bold text-xs inline-flex items-center gap-1.5 transition-colors ${
+                speakingBotId === activeBot.id
+                  ? "bg-[#2563EB] text-white"
+                  : "bg-blue-50 text-[#2563EB] hover:bg-blue-100"
+              }`}
+            >
+              {speakingBotId === activeBot.id ? (
+                <>
+                  <Pause className="w-3.5 h-3.5" />
+                  <span>Stop Voice</span>
+                </>
+              ) : (
+                <>
+                  <Volume2 className="w-3.5 h-3.5" />
+                  <span>Play {activeBot.name}'s Voice</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleLaunch(activeBot.route)}
+              className="h-10 px-5 rounded-full bg-[#111111] text-white font-bold text-xs inline-flex items-center gap-1.5 hover:bg-[#262626]"
+            >
+              <span>{lang === "ml" ? activeBot.actionMl : activeBot.actionEn}</span>
+              <ArrowUpRight className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
-        <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
-          <button
-            type="button"
-            onClick={e => handleVoiceGreet(activeBot, e)}
-            className="flex-1 sm:flex-none h-10 px-4 rounded-full bg-blue-50 text-[#2563EB] font-bold text-xs inline-flex items-center justify-center gap-1.5 hover:bg-blue-100"
-          >
-            <Volume2 className="w-3.5 h-3.5" />
-            <span>{lang === "ml" ? "കേൾക്കാം" : "Hear Voice"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleLaunch(activeBot.route)}
-            className="flex-1 sm:flex-none h-10 px-5 rounded-full bg-[#111111] text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 hover:bg-[#262626]"
-          >
-            <span>{lang === "ml" ? activeBot.actionMl : activeBot.actionEn}</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
+
+        {/* BOT 1: Aasha's Live Guided Breathing Ring */}
+        {activeBot.id === "aasha" && (
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-orange-50/50 rounded-2xl p-4 border border-orange-200/60">
+            <div className="flex items-center gap-4">
+              <div
+                className={`w-16 h-16 rounded-full flex items-center justify-center font-bold text-xs text-white transition-all duration-[3500ms] ${
+                  aashaBreathing
+                    ? aashaPhase === "in"
+                      ? "bg-[#E05A3F] scale-115 shadow-lg shadow-orange-300/60"
+                      : "bg-orange-400 scale-90"
+                    : "bg-[#E05A3F]/85"
+                }`}
+              >
+                <Wind className="w-6 h-6" />
+              </div>
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#E05A3F]">
+                  Aasha's Live Breathing Preview
+                </p>
+                <p className="text-base font-bold text-[#0F172A]">
+                  {aashaBreathing
+                    ? aashaPhase === "in"
+                      ? lang === "ml"
+                        ? "പതുക്കെ ശ്വാസം ഉള്ളിലേക്ക്... (4s)"
+                        : "Breathe in slowly... (4s)"
+                      : lang === "ml"
+                      ? "സാവധാനം പുറത്തേക്ക്... (4s)"
+                      : "Breathe out gently... (4s)"
+                    : lang === "ml"
+                    ? "ഒരു ശാന്തമായ ശ്വാസം ഇവിടെ തന്നെ പരീക്ഷിക്കാം"
+                    : "Try one slow sensory-safe breath right here"}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                playCalmBell();
+                setAashaBreathing(b => !b);
+                setAashaPhase("in");
+              }}
+              className="h-10 px-5 rounded-full bg-[#E05A3F] text-white font-bold text-xs hover:bg-[#C94B32] shrink-0"
+            >
+              {aashaBreathing ? "Pause Breath" : "Start Calm Breath"}
+            </button>
+          </div>
+        )}
+
+        {/* BOT 2: Neela's Live 3-Step Water Metro Mini-Navigator */}
+        {activeBot.id === "neela" && (
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-blue-50/50 rounded-2xl p-4 border border-blue-200/60">
+            <div className="space-y-1">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
+                Neela's Live Water Metro Mini-Guide ({neelaStep + 1}/3)
+              </p>
+              <p className="text-base font-bold text-[#0F172A]">
+                {NEELA_MINI_STEPS[neelaStep].ml}
+              </p>
+              <p className="text-xs text-slate-600">{NEELA_MINI_STEPS[neelaStep].en}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                playTapChime();
+                setNeelaStep(s => (s + 1) % NEELA_MINI_STEPS.length);
+              }}
+              className="h-10 px-5 rounded-full bg-[#2563EB] text-white font-bold text-xs inline-flex items-center gap-1.5 hover:bg-[#1D4ED8] shrink-0"
+            >
+              <span>Next Step</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* BOT 3: Kutti's 1-Tap Manglish-to-Steps Mini-Builder */}
+        {activeBot.id === "kutti" && (
+          <div className="bg-violet-50/50 rounded-2xl p-4 border border-violet-200/60 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-bold uppercase tracking-wider text-violet-700">
+                Kutti's Instant Manglish → Bilingual Steps Demo
+              </p>
+              <div className="flex gap-1.5">
+                {(["sports", "hospital"] as const).map(key => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => {
+                      playRoutineReady();
+                      setKuttiPreset(key);
+                    }}
+                    className={`h-7 px-3 rounded-full text-[11px] font-bold border ${
+                      kuttiPreset === key
+                        ? "bg-violet-600 text-white border-violet-600"
+                        : "bg-white text-violet-700 border-violet-200"
+                    }`}
+                  >
+                    {key === "sports" ? "Sports Day (Manglish)" : "PHC Visit (Manglish)"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="text-xs italic text-slate-600">
+              Caregiver spoke: "{KUTTI_MINI_DEMOS[kuttiPreset].prompt}"
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {KUTTI_MINI_DEMOS[kuttiPreset].steps.map((s, i) => (
+                <div
+                  key={i}
+                  className="bg-white/90 rounded-xl p-2.5 border border-violet-100 text-xs font-semibold text-[#0F172A] flex items-start gap-2"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 text-violet-600 shrink-0 mt-0.5" />
+                  <span>{s}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* BOT 4: Thanal's Live Privacy-Protected QR Consent Simulator */}
+        {activeBot.id === "thanal" && (
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 bg-emerald-50/50 rounded-2xl p-4 border border-emerald-200/60">
+            <div className="space-y-1">
+              <p className="text-xs font-bold uppercase tracking-wider text-emerald-700 flex items-center gap-1">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                Thanal's Live QR Privacy Preview
+              </p>
+              <p className="text-sm font-bold text-[#0F172A]">
+                Calm cue: 2-minute visual warning · Quiet shade spot
+              </p>
+              <p className="text-xs text-slate-600">
+                Emergency Contact:{" "}
+                {thanalShowEmergency ? (
+                  <span className="font-bold text-emerald-700">
+                    Amma · +91 98470 00000 (Consented)
+                  </span>
+                ) : (
+                  <span className="font-semibold text-slate-500">
+                    Hidden by default until caregiver consents
+                  </span>
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                playTapChime();
+                setThanalShowEmergency(v => !v);
+              }}
+              className="h-10 px-4 rounded-full bg-emerald-600 text-white font-bold text-xs inline-flex items-center gap-1.5 hover:bg-emerald-700 shrink-0"
+            >
+              {thanalShowEmergency ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+              <span>{thanalShowEmergency ? "Hide Contact" : "Test Consent Toggle"}</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
