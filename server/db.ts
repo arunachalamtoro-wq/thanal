@@ -6,6 +6,7 @@ import {
   carePassports,
   InsertUser,
   routines,
+  sharedPassports,
   triggerLogs,
   users,
 } from "../drizzle/schema";
@@ -392,5 +393,147 @@ export async function saveArchivedCard(input: {
     id: latest?.id ?? Date.now(),
     ...input,
     createdAt: latest?.createdAt.toISOString() ?? new Date().toISOString(),
+  };
+}
+
+export interface SharedPassportSummary {
+  id: number;
+  token: string;
+  displayName: string;
+  includeEmergencyContact: boolean;
+  pinProtected: boolean;
+  expiresAt: string;
+  revoked: boolean;
+  scanCount: number;
+  createdAt: string;
+}
+
+export async function createSharedPassport(input: {
+  token: string;
+  displayName: string;
+  communicationStyleEn: string;
+  communicationStyleMl: string;
+  triggers: string[];
+  calmers: string[];
+  emergencyContact?: string;
+  includeEmergencyContact: boolean;
+  accessPin?: string;
+  expiresAt: Date;
+}): Promise<SharedPassportSummary> {
+  const db = await getDb();
+  if (!db) {
+    return {
+      id: Date.now(),
+      token: input.token,
+      displayName: input.displayName,
+      includeEmergencyContact: input.includeEmergencyContact,
+      pinProtected: Boolean(input.accessPin),
+      expiresAt: input.expiresAt.toISOString(),
+      revoked: false,
+      scanCount: 0,
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  await db.insert(sharedPassports).values({
+    token: input.token,
+    displayName: input.displayName,
+    communicationStyleEn: input.communicationStyleEn,
+    communicationStyleMl: input.communicationStyleMl,
+    triggersJson: JSON.stringify(input.triggers),
+    calmersJson: JSON.stringify(input.calmers),
+    emergencyContact: input.includeEmergencyContact ? input.emergencyContact ?? null : null,
+    includeEmergencyContact: input.includeEmergencyContact,
+    accessPin: input.accessPin || null,
+    expiresAt: input.expiresAt,
+    revoked: false,
+    scanCount: 0,
+  });
+
+  const [row] = await db
+    .select()
+    .from(sharedPassports)
+    .where(eq(sharedPassports.token, input.token))
+    .limit(1);
+
+  return {
+    id: row?.id ?? Date.now(),
+    token: input.token,
+    displayName: input.displayName,
+    includeEmergencyContact: input.includeEmergencyContact,
+    pinProtected: Boolean(input.accessPin),
+    expiresAt: (row?.expiresAt ?? input.expiresAt).toISOString(),
+    revoked: false,
+    scanCount: row?.scanCount ?? 0,
+    createdAt: (row?.createdAt ?? new Date()).toISOString(),
+  };
+}
+
+export async function listSharedPassports(): Promise<SharedPassportSummary[]> {
+  const db = await getDb();
+  if (!db) return [];
+  const rows = await db.select().from(sharedPassports).orderBy(desc(sharedPassports.id)).limit(20);
+  return rows.map(r => ({
+    id: r.id,
+    token: r.token,
+    displayName: r.displayName,
+    includeEmergencyContact: r.includeEmergencyContact,
+    pinProtected: Boolean(r.accessPin),
+    expiresAt: r.expiresAt.toISOString(),
+    revoked: r.revoked,
+    scanCount: r.scanCount,
+    createdAt: r.createdAt.toISOString(),
+  }));
+}
+
+export async function revokeSharedPassport(token: string): Promise<boolean> {
+  const db = await getDb();
+  if (!db) return true;
+  await db.update(sharedPassports).set({ revoked: true }).where(eq(sharedPassports.token, token));
+  return true;
+}
+
+export async function viewSharedPassport(token: string, pin?: string) {
+  const db = await getDb();
+  if (!db) return { status: "not_found" as const };
+
+  const [row] = await db
+    .select()
+    .from(sharedPassports)
+    .where(eq(sharedPassports.token, token))
+    .limit(1);
+
+  if (!row) return { status: "not_found" as const };
+  if (row.revoked) return { status: "revoked" as const };
+  if (row.expiresAt.getTime() < Date.now()) return { status: "expired" as const };
+
+  if (row.accessPin && row.accessPin !== (pin ?? "").trim()) {
+    return {
+      status: "pin_required" as const,
+      wrongPin: Boolean(pin && pin.trim().length > 0),
+      displayName: row.displayName,
+    };
+  }
+
+  const nextCount = row.scanCount + 1;
+  await db
+    .update(sharedPassports)
+    .set({ scanCount: nextCount })
+    .where(eq(sharedPassports.id, row.id));
+
+  return {
+    status: "ok" as const,
+    passport: {
+      token: row.token,
+      displayName: row.displayName,
+      communicationStyleEn: row.communicationStyleEn,
+      communicationStyleMl: row.communicationStyleMl,
+      triggers: JSON.parse(row.triggersJson) as string[],
+      calmers: JSON.parse(row.calmersJson) as string[],
+      emergencyContact: row.includeEmergencyContact ? row.emergencyContact : null,
+      includeEmergencyContact: row.includeEmergencyContact,
+      expiresAt: row.expiresAt.toISOString(),
+      scanCount: nextCount,
+    },
   };
 }

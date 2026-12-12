@@ -421,6 +421,61 @@ export const appRouter = router({
   centres: router({
     list: publicProcedure.query(() => KERALA_SUPPORT_CENTRES),
   }),
+
+  passportShare: router({
+    create: publicProcedure
+      .input(
+        z.object({
+          consentConfirmed: z.literal(true),
+          displayName: z.string().min(1).max(120),
+          communicationStyleEn: z.string().min(1).max(600),
+          communicationStyleMl: z.string().min(1).max(600),
+          triggers: z.array(z.string().min(1).max(160)).max(8),
+          calmers: z.array(z.string().min(1).max(160)).max(8),
+          emergencyContact: z.string().max(160).optional(),
+          includeEmergencyContact: z.boolean().default(false),
+          accessPin: z.string().max(8).optional(),
+          expiryHours: z.enum(["24", "168", "720"]).default("168"),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const token = nanoid(12);
+        const expiresAt = new Date(Date.now() + Number(input.expiryHours) * 60 * 60 * 1000);
+        return db.createSharedPassport({
+          token,
+          displayName: input.displayName,
+          communicationStyleEn: input.communicationStyleEn,
+          communicationStyleMl: input.communicationStyleMl,
+          triggers: input.triggers,
+          calmers: input.calmers,
+          emergencyContact: input.emergencyContact,
+          includeEmergencyContact: input.includeEmergencyContact,
+          accessPin: input.accessPin?.trim() || undefined,
+          expiresAt,
+        });
+      }),
+
+    list: publicProcedure.query(async () => {
+      return db.listSharedPassports();
+    }),
+
+    revoke: publicProcedure
+      .input(z.object({ token: z.string().min(4).max(32) }))
+      .mutation(async ({ input }) => {
+        return { revoked: await db.revokeSharedPassport(input.token) };
+      }),
+
+    view: publicProcedure
+      .input(
+        z.object({
+          token: z.string().min(4).max(32),
+          pin: z.string().max(16).optional(),
+        })
+      )
+      .query(async ({ input }) => {
+        return db.viewSharedPassport(input.token, input.pin);
+      }),
+  }),
 });
 
 export type AppRouter = typeof appRouter;

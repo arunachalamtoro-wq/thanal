@@ -38,4 +38,40 @@ describe("Sahachari core API", () => {
     expect(passport.communicationStyleMl.length).toBeGreaterThan(0);
     expect(Array.isArray(logs)).toBe(true);
   }, 15000);
+
+  it("enforces consent, PIN protection, privacy hiding, and instant revocation on Smart Emergency QR Passports", async () => {
+    const caller = createTestCaller();
+    const created = await caller.passportShare.create({
+      consentConfirmed: true,
+      displayName: "Aarav (Test)",
+      communicationStyleEn: "Speak calmly with 2-minute warnings",
+      communicationStyleMl: "സാവധാനം സംസാരിക്കുക, 2 മിനിറ്റ് സൂചന നൽകുക",
+      triggers: ["Loud noise"],
+      calmers: ["Quiet space", "2-minute visual warning"],
+      emergencyContact: "+91 98470 00000",
+      includeEmergencyContact: false,
+      accessPin: "2026",
+      expiryHours: "24",
+    });
+
+    expect(created.token.length).toBeGreaterThan(6);
+    expect(created.pinProtected).toBe(true);
+
+    // 1. Without PIN -> must be blocked
+    const locked = await caller.passportShare.view({ token: created.token });
+    expect(locked.status).toBe("pin_required");
+
+    // 2. With correct PIN -> unlocked, emergency contact still hidden because includeEmergencyContact=false
+    const unlocked = await caller.passportShare.view({ token: created.token, pin: "2026" });
+    expect(unlocked.status).toBe("ok");
+    if (unlocked.status === "ok") {
+      expect(unlocked.passport.displayName).toBe("Aarav (Test)");
+      expect(unlocked.passport.emergencyContact).toBeNull();
+    }
+
+    // 3. Revoke -> immediately returns revoked
+    await caller.passportShare.revoke({ token: created.token });
+    const afterRevoke = await caller.passportShare.view({ token: created.token, pin: "2026" });
+    expect(afterRevoke.status).toBe("revoked");
+  }, 15000);
 });

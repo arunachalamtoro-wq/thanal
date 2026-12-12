@@ -15,6 +15,13 @@
       "when": 1797065705358,
       "tag": "0001_lazy_kylun",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1797077695345,
+      "tag": "0002_nifty_hercules",
+      "breakpoints": true
     }
   ]
 }

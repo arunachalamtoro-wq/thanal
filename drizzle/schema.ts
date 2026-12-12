@@ -1,4 +1,4 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import { boolean, int, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
 
 export const users = mysqlTable("users", {
   id: int("id").autoincrement().primaryKey(),
@@ -66,3 +66,22 @@ export const archivedCards = mysqlTable("archivedCards", {
 });
 
 export type ArchivedCardRow = typeof archivedCards.$inferSelect;
+
+export const sharedPassports = mysqlTable("sharedPassports", {
+  id: int("id").autoincrement().primaryKey(),
+  token: varchar("token", { length: 32 }).notNull().unique(),
+  displayName: varchar("displayName", { length: 120 }).notNull(),
+  communicationStyleEn: text("communicationStyleEn").notNull(),
+  communicationStyleMl: text("communicationStyleMl").notNull(),
+  triggersJson: text("triggersJson").notNull(),
+  calmersJson: text("calmersJson").notNull(),
+  emergencyContact: varchar("emergencyContact", { length: 160 }),
+  includeEmergencyContact: boolean("includeEmergencyContact").default(false).notNull(),
+  accessPin: varchar("accessPin", { length: 16 }),
+  expiresAt: timestamp("expiresAt").notNull(),
+  revoked: boolean("revoked").default(false).notNull(),
+  scanCount: int("scanCount").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type SharedPassportRow = typeof sharedPassports.$inferSelect;

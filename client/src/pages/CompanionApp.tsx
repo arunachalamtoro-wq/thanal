@@ -1,6 +1,7 @@
 import { AuthControl } from "@/components/AuthModeModal";
 import { CalmModeOverlay } from "@/components/CalmModeOverlay";
 import { KeralaSupportMap } from "@/components/KeralaSupportMap";
+import { SmartQrPassportPanel } from "@/components/SmartQrPassportPanel";
 import { StepIcon } from "@/components/StepIcon";
 import { ThanalFooter } from "@/components/ThanalFooter";
 import { VoiceDictationButton } from "@/components/VoiceDictationButton";
@@ -84,6 +85,18 @@ export default function CompanionApp() {
   const [isOnline, setIsOnline] = useState(() =>
     typeof navigator !== "undefined" ? navigator.onLine : true
   );
+  const [simulateOffline, setSimulateOffline] = useState(false);
+  const effectiveOnline = isOnline && !simulateOffline;
+  const [pendingSyncLogs, setPendingSyncLogs] = useState<TriggerLogItem[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const raw = localStorage.getItem("thanal_pending_sync_logs");
+      return raw ? (JSON.parse(raw) as TriggerLogItem[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [visualMode, setVisualMode] = useState<"icons" | "text-voice" | "large-buttons">("icons");
 
   const stepCardRef = useRef<HTMLDivElement>(null);
 
@@ -147,6 +160,119 @@ export default function CompanionApp() {
       window.removeEventListener("offline", onOffline);
     };
   }, []);
+
+  // Auto-sync locally queued trigger logs when connectivity returns
+  useEffect(() => {
+    if (!effectiveOnline || pendingSyncLogs.length === 0) return;
+    const queue = [...pendingSyncLogs];
+    setPendingSyncLogs([]);
+    localStorage.removeItem("thanal_pending_sync_logs");
+    Promise.all(
+      queue.map(item =>
+        addLogMutation.mutateAsync({
+          triggerTag: item.triggerTag,
+          calmerTag: item.calmerTag,
+          effectiveness: item.effectiveness,
+          context: item.context,
+          loggedBy: item.loggedBy,
+          note: item.note,
+        })
+      )
+    )
+      .then(() => {
+        playRoutineReady();
+        toast.success(
+          lang === "ml"
+            ? `${queue.length} ഓഫ്‌ലൈൻ കുറിപ്പുകൾ ക്ലൗഡിലേക്ക് സിങ്ക് ചെയ്തു!`
+            : `Synced ${queue.length} offline trigger log(s) to cloud!`
+        );
+      })
+      .catch(() => {
+        // Keep local logs safe even if sync retries later
+      });
+  }, [effectiveOnline]);
+
+  const buildOfflineFallbackRoutine = (promptText: string, ctx: RoutineContext): RoutineItem => {
+    const lower = promptText.toLowerCase();
+    const isSportsDay = lower.includes("sports") || lower.includes("day") || lower.includes("സ്പോർട്സ്");
+    return {
+      slug: `offline-${Date.now().toString(36)}`,
+      nameEn: isSportsDay ? "School Sports Day Preparation" : promptText.slice(0, 64),
+      nameMl: isSportsDay ? "സ്കൂൾ സ്പോർട്സ് ഡേ തയ്യാറെടുപ്പ്" : promptText.slice(0, 64),
+      context: ctx,
+      createdBy: "offline-fallback",
+      createdAt: new Date().toISOString(),
+      steps: isSportsDay
+        ? [
+            {
+              id: "off-1",
+              titleEn: "Pack water bottle, cap, and ear defenders tonight",
+              titleMl: "വെള്ളക്കുപ്പി, തൊപ്പി, ഹെഡ്ഫോൺ എന്നിവ ബാഗിൽ വെക്കാം",
+              icon: "bag",
+              transitionWarningEn: "Seeing the items ready tonight makes morning calmer.",
+              transitionWarningMl: "സാധനങ്ങൾ മുൻകൂട്ടി തയ്യാറാക്കിയാൽ രാവിലെ ടെൻഷൻ കുറയും.",
+            },
+            {
+              id: "off-2",
+              titleEn: "Expect whistles, claps, and loud announcements",
+              titleMl: "വിസിൽ ശബ്ദവും കൈയടിയും ഉണ്ടാകാം — പേടിക്കേണ്ട",
+              icon: "headphones",
+              transitionWarningEn: "Put on headphones anytime the ground feels too loud.",
+              transitionWarningMl: "ശബ്ദം കൂടുമ്പോൾ ഹെഡ്ഫോൺ വെക്കാം.",
+            },
+            {
+              id: "off-3",
+              titleEn: "Find your quiet shade spot with your teacher",
+              titleMl: "ടീച്ചറുടെ കൂടെ തണലുള്ള ശാന്തമായ സ്ഥലം കണ്ടെത്താം",
+              icon: "seat",
+              transitionWarningEn: "You can take a 2-minute quiet break whenever needed.",
+              transitionWarningMl: "ആവശ്യമുള്ളപ്പോൾ 2 മിനിറ്റ് ശാന്തമായി ഇരിക്കാം.",
+            },
+            {
+              id: "off-4",
+              titleEn: "Sip water and return home calmly",
+              titleMl: "വെള്ളം കുടിച്ച് സന്തോഷത്തോടെ വീട്ടിലേക്ക് മടങ്ങാം",
+              icon: "water",
+              transitionWarningEn: "Well done! You handled a big school day calmly.",
+              transitionWarningMl: "വളരെ നന്നായി ചെയ്തു! ഇനി വീട്ടിൽ വിശ്രമിക്കാം.",
+            },
+          ]
+        : [
+            {
+              id: "off-1",
+              titleEn: "Take one slow breath and check your bag",
+              titleMl: "പതുക്കെ ശ്വാസം എടുത്ത് വേണ്ട സാധനങ്ങൾ നോക്കാം",
+              icon: "bag",
+              transitionWarningEn: "No rush — one calm step at a time.",
+              transitionWarningMl: "ധൃതി വേണ്ട — ഓരോ പടിയായി ചെയ്യാം.",
+            },
+            {
+              id: "off-2",
+              titleEn: `Start gently: ${promptText.slice(0, 48)}`,
+              titleMl: "ആദ്യത്തെ ചെറിയ പടി മാത്രം തുടങ്ങാം",
+              icon: "sparkles",
+              transitionWarningEn: "2-minute visual warning before the next step.",
+              transitionWarningMl: "അടുത്ത പടിക്ക് മുൻപ് 2 മിനിറ്റ് സൂചന.",
+            },
+            {
+              id: "off-3",
+              titleEn: "Sip water or pause in a quiet corner",
+              titleMl: "കുറച്ച് വെള്ളം കുടിച്ച് ശാന്തമായ സ്ഥലത്ത് ഇരിക്കാം",
+              icon: "water",
+              transitionWarningEn: "Tap Calm Mode anytime if noise rises.",
+              transitionWarningMl: "ശബ്ദം കൂടുമ്പോൾ 'ശാന്തമാകൂ' അമർത്താം.",
+            },
+            {
+              id: "off-4",
+              titleEn: "Finish calmly and celebrate",
+              titleMl: "ശാന്തമായി പൂർത്തിയാക്കാം — വളരെ നന്നായി!",
+              icon: "check",
+              transitionWarningEn: "Great job! Time for a short rest.",
+              transitionWarningMl: "വളരെ നന്നായി ചെയ്തു! ഇനി അല്പം വിശ്രമിക്കാം.",
+            },
+          ],
+    };
+  };
 
   const toggleReducedMotion = () => {
     const next = !reducedMotion;
@@ -337,6 +463,27 @@ export default function CompanionApp() {
       .map(([tag]) => tag);
   }, [logs]);
 
+  // Priority 3: Observation-based Trigger Intelligence (strictly non-diagnostic)
+  const triggerInsight = useMemo(() => {
+    if (logs.length === 0) return null;
+    const triggerCounts = new Map<string, number>();
+    const calmerCounts = new Map<string, number>();
+    logs.forEach(l => {
+      triggerCounts.set(l.triggerTag, (triggerCounts.get(l.triggerTag) ?? 0) + 1);
+      calmerCounts.set(l.calmerTag, (calmerCounts.get(l.calmerTag) ?? 0) + 1);
+    });
+    const topT = Array.from(triggerCounts.entries()).sort((a, b) => b[1] - a[1])[0];
+    const topC = Array.from(calmerCounts.entries()).sort((a, b) => b[1] - a[1])[0];
+    if (!topT || !topC) return null;
+    return {
+      totalLogs: logs.length,
+      topTrigger: topT[0],
+      topTriggerCount: topT[1],
+      topCalmer: topC[0],
+      topCalmerCount: topC[1],
+    };
+  }, [logs]);
+
   const handoffMessage = useMemo(() => {
     const latest = logs[0];
     if (lang === "ml") {
@@ -396,7 +543,7 @@ export default function CompanionApp() {
                 Thanal <span className="text-[#2563EB]">· തണൽ</span>
               </div>
               <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
-                {isOnline ? (
+                {effectiveOnline ? (
                   <>
                     <Wifi className="w-3 h-3 text-emerald-600" />
                     <span>{lang === "ml" ? "ഓൺലൈൻ + ഓഫ്‌ലൈൻ തയ്യാർ" : "Synced · Offline Ready"}</span>
@@ -404,7 +551,10 @@ export default function CompanionApp() {
                 ) : (
                   <>
                     <WifiOff className="w-3 h-3 text-[#E05A3F]" />
-                    <span>{lang === "ml" ? "ഓഫ്‌ലൈൻ മോഡ്" : "Offline Mode Active"}</span>
+                    <span className="font-bold text-[#E05A3F]">
+                      {lang === "ml" ? "ഓഫ്‌ലൈൻ ഡെമോ മോഡ്" : "Offline Demo Mode"}
+                      {pendingSyncLogs.length > 0 ? ` · ${pendingSyncLogs.length} pending sync` : ""}
+                    </span>
                   </>
                 )}
               </div>
@@ -491,6 +641,20 @@ export default function CompanionApp() {
                       if (next) playTapChime();
                     },
                   },
+                  {
+                    label: lang === "ml" ? "ഓഫ്‌ലൈൻ ഡെമോ" : "Offline Demo Mode",
+                    active: simulateOffline,
+                    toggle: () => {
+                      const next = !simulateOffline;
+                      setSimulateOffline(next);
+                      playTapChime();
+                      toast.info(
+                        next
+                          ? "Offline Demo Mode ON — routines, Calm Mode, local voice & logs work without internet!"
+                          : "Back Online — syncing any local logs!"
+                      );
+                    },
+                  },
                 ].map(ctrl => (
                   <button
                     key={ctrl.label}
@@ -560,6 +724,45 @@ export default function CompanionApp() {
                   <Printer className="w-3.5 h-3.5" />
                   <span>{lang === "ml" ? "A4 കാർഡ് പ്രിന്റ്" : "Print A4 Card"}</span>
                 </Link>
+              </div>
+
+              {/* Priority 5: Adaptive Visual Routine Mode Switcher */}
+              <div className="flex flex-wrap items-center gap-1.5 mb-3">
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1">
+                  {lang === "ml" ? "രൂപം:" : "Adaptive View:"}
+                </span>
+                {[
+                  { id: "icons" as const, ml: "ചിത്രങ്ങളും ഐക്കണും", en: "Pictures & Icons" },
+                  { id: "text-voice" as const, ml: "വലിയ അക്ഷരവും ശബ്ദവും", en: "Text & Voice" },
+                  { id: "large-buttons" as const, ml: "വലിയ ബട്ടൺ മോഡ്", en: "Large-Button Mode" },
+                ].map(m => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      playTapChime();
+                      setVisualMode(m.id);
+                    }}
+                    className={`h-8 px-3 rounded-full text-[11px] font-bold border transition-colors ${
+                      visualMode === m.id
+                        ? "bg-[#2563EB] text-white border-[#2563EB]"
+                        : "bg-white/85 text-slate-600 border-slate-200 hover:bg-white"
+                    }`}
+                  >
+                    {lang === "ml" ? m.ml : m.en}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={toggleReducedMotion}
+                  className={`h-8 px-3 rounded-full text-[11px] font-bold border transition-colors ${
+                    reducedMotion
+                      ? "bg-[#111111] text-white border-[#111111]"
+                      : "bg-white/85 text-slate-600 border-slate-200 hover:bg-white"
+                  }`}
+                >
+                  {lang === "ml" ? "ചലനം കുറയ്ക്കുക" : "Reduced Motion"}: {reducedMotion ? "ON" : "OFF"}
+                </button>
               </div>
               <div className="flex gap-2 overflow-x-auto pb-1">
                 {routines.map(r => {
@@ -671,11 +874,26 @@ export default function CompanionApp() {
               ) : currentStep ? (
                 <div className="space-y-5">
                   <div className="flex flex-col items-center text-center gap-3.5">
-                    <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-blue-50 to-emerald-50 text-[#2563EB] flex items-center justify-center border border-white shadow-sm">
-                      <StepIcon icon={currentStep.icon} className="w-10 h-10" />
-                    </div>
+                    {visualMode !== "text-voice" && (
+                      <div
+                        className={`rounded-3xl bg-gradient-to-br from-blue-50 to-emerald-50 text-[#2563EB] flex items-center justify-center border border-white shadow-sm ${
+                          visualMode === "icons" ? "w-28 h-28" : "w-20 h-20"
+                        }`}
+                      >
+                        <StepIcon
+                          icon={currentStep.icon}
+                          className={visualMode === "icons" ? "w-14 h-14" : "w-10 h-10"}
+                        />
+                      </div>
+                    )}
                     <div>
-                      <h1 className="text-2xl sm:text-3xl font-bold text-[#0F172A] leading-snug">
+                      <h1
+                        className={`font-bold text-[#0F172A] leading-snug ${
+                          visualMode === "text-voice"
+                            ? "text-3xl sm:text-4xl"
+                            : "text-2xl sm:text-3xl"
+                        }`}
+                      >
                         {lang === "ml" ? currentStep.titleMl : currentStep.titleEn}
                       </h1>
                       <p className="text-base text-slate-500 font-medium mt-1">
@@ -720,7 +938,9 @@ export default function CompanionApp() {
                       type="button"
                       disabled={stepIdx === 0}
                       onClick={() => setStepIdx(i => Math.max(0, i - 1))}
-                      className="min-h-14 px-5 rounded-full bg-slate-100 text-[#0F172A] font-bold text-sm sm:text-base flex items-center justify-center gap-2 disabled:opacity-40 hover:bg-slate-200 transition-colors"
+                      className={`${
+                        visualMode === "large-buttons" ? "min-h-20 text-lg" : "min-h-14 text-sm sm:text-base"
+                      } px-5 rounded-full bg-slate-100 text-[#0F172A] font-bold flex items-center justify-center gap-2 disabled:opacity-40 hover:bg-slate-200 transition-colors`}
                     >
                       <ArrowLeft className="w-4 h-4" />
                       <span>{lang === "ml" ? "മുൻപത്തെ" : "Undo / Back"}</span>
@@ -728,7 +948,9 @@ export default function CompanionApp() {
                     <button
                       type="button"
                       onClick={handleNextStep}
-                      className="sm:col-span-2 min-h-14 px-6 rounded-full bg-[#111111] text-white font-bold text-base sm:text-lg flex items-center justify-center gap-2.5 hover:bg-[#262626] shadow-md shadow-slate-900/10 active:scale-[0.99] transition-all"
+                      className={`sm:col-span-2 ${
+                        visualMode === "large-buttons" ? "min-h-20 text-xl" : "min-h-14 text-base sm:text-lg"
+                      } px-6 rounded-full bg-[#111111] text-white font-bold flex items-center justify-center gap-2.5 hover:bg-[#262626] shadow-md shadow-slate-900/10 active:scale-[0.99] transition-all`}
                     >
                       <span>
                         {stepIdx + 1 === activeRoutine.steps.length
@@ -812,9 +1034,30 @@ export default function CompanionApp() {
                   <button
                     type="button"
                     disabled={aiPrompt.trim().length < 3 || generateMutation.isPending}
-                    onClick={() =>
-                      generateMutation.mutate({ prompt: aiPrompt.trim(), context: aiContext })
-                    }
+                    onClick={() => {
+                      if (!effectiveOnline) {
+                        const offlineRoutine = buildOfflineFallbackRoutine(
+                          aiPrompt.trim(),
+                          aiContext
+                        );
+                        playRoutineReady();
+                        const updated = [offlineRoutine, ...routines];
+                        setRoutines(updated);
+                        saveLocalRoutines(updated);
+                        setSelectedSlug(offlineRoutine.slug);
+                        setStepIdx(0);
+                        setCompleted(false);
+                        setAiPrompt("");
+                        setTab("guide");
+                        toast.success(
+                          lang === "ml"
+                            ? "ഓഫ്‌ലൈൻ മോഡിൽ മലയാളം + English സ്റ്റെപ്പുകൾ തയ്യാറാക്കി!"
+                            : "Built bilingual steps using Offline Fallback!"
+                        );
+                        return;
+                      }
+                      generateMutation.mutate({ prompt: aiPrompt.trim(), context: aiContext });
+                    }}
                     className="min-h-12 px-6 rounded-full bg-[#111111] text-white font-bold text-sm sm:text-base flex items-center gap-2 disabled:opacity-50 hover:bg-[#262626] shadow-md"
                   >
                     {generateMutation.isPending ? (
@@ -843,6 +1086,7 @@ export default function CompanionApp() {
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {[
+                    "Naale schoolil sports day undu. Prepare cheyyanam.",
                     "കാക്കനാട് ബസ് സ്റ്റാൻഡിൽ നിന്ന് വീട്ടിലേക്ക് പോകാം",
                     "Vyttila Water Metro kayaran pokunnu, aalkkoottam undu",
                     "Attending a loud family wedding in Kerala",
@@ -983,16 +1227,33 @@ export default function CompanionApp() {
               <button
                 type="button"
                 disabled={addLogMutation.isPending}
-                onClick={() =>
-                  addLogMutation.mutate({
+                onClick={() => {
+                  const payload = {
                     triggerTag: triggerChoice,
                     calmerTag: calmerChoice,
                     effectiveness,
                     context: logContext,
                     loggedBy,
                     note: logNote,
-                  })
-                }
+                  };
+                  if (!effectiveOnline) {
+                    const offlineItem: TriggerLogItem = {
+                      ...payload,
+                      createdAt: new Date().toISOString(),
+                    };
+                    const nextLogs = [offlineItem, ...logs];
+                    setLogs(nextLogs);
+                    saveLocalLogs(nextLogs);
+                    const nextQueue = [...pendingSyncLogs, offlineItem];
+                    setPendingSyncLogs(nextQueue);
+                    localStorage.setItem("thanal_pending_sync_logs", JSON.stringify(nextQueue));
+                    setLogNote("");
+                    playTapChime();
+                    toast.success("Saved locally (Offline Mode) — will auto-sync when online!");
+                    return;
+                  }
+                  addLogMutation.mutate(payload);
+                }}
                 className="w-full min-h-12 rounded-full bg-[#111111] text-white font-bold text-sm sm:text-base hover:bg-[#262626]"
               >
                 {lang === "ml" ? "കെയർ മെമ്മറിയിൽ സേവ് ചെയ്യാം" : "Save to Care Memory"}
@@ -1000,6 +1261,40 @@ export default function CompanionApp() {
             </div>
 
             <div className="space-y-6">
+              {/* Priority 1: Smart Emergency QR Care Passport */}
+              <SmartQrPassportPanel
+                lang={lang}
+                passport={passport}
+                topTriggers={topTriggers}
+                topCalmers={topCalmers}
+              />
+
+              {/* Priority 3: Personalised Trigger Intelligence (Observation-Based, Non-Diagnostic) */}
+              {triggerInsight && (
+                <div className="thanal-glass-strong rounded-[32px] p-6 space-y-3 border-violet-200/80">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-violet-700 bg-violet-50 border border-violet-200 px-2.5 py-1 rounded-full">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    Personalised Trigger Intelligence
+                  </span>
+                  <h3 className="text-lg font-bold text-[#0F172A]">
+                    {lang === "ml"
+                      ? "നിങ്ങളുടെ രേഖപ്പെടുത്തലുകളിൽ നിന്നുള്ള സൂചന"
+                      : "Helpful Pattern from Your Caregiver Observations"}
+                  </h3>
+                  <p className="text-sm text-slate-700 leading-relaxed bg-white/85 rounded-2xl p-3.5 border border-slate-100">
+                    Based on <strong>{triggerInsight.totalLogs} recorded observations</strong>:{" "}
+                    <strong>{triggerInsight.topTrigger}</strong> is your most frequently recorded
+                    discomfort trigger ({triggerInsight.topTriggerCount}×).{" "}
+                    <strong className="text-emerald-700">{triggerInsight.topCalmer}</strong> has
+                    helped in previous situations ({triggerInsight.topCalmerCount}×).
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Observation-based guidance only — Thanal reflects caregiver notes and does not
+                    diagnose or predict meltdowns.
+                  </p>
+                </div>
+              )}
+
               <div className="thanal-glass-strong rounded-[32px] p-6 space-y-4 border-blue-200/80">
                 <div className="flex items-center justify-between gap-2">
                   <div>
