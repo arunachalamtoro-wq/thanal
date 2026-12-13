@@ -1,4 +1,4 @@
-# Sahachari (സഹചാരി) — Cognitive Transition & Care-Handoff Companion
+# thanal — Cognitive Transition & Care-Handoff Companion
 
 React / Express / tRPC / Drizzle starter, adapted from the Sandbox web-db-user template.
 
