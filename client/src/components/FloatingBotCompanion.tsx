@@ -2,7 +2,7 @@ import { VoiceDictationButton } from "@/components/VoiceDictationButton";
 import { playCalmBell, playRoutineReady, playTapChime } from "@/lib/sensoryFeedback";
 import { speakText } from "@/lib/speech";
 import { trpc } from "@/lib/trpc";
-import { Language } from "@shared/sahachariData";
+import { Language } from "@shared/thanalData";
 import { Loader2, Pause, Send, ShieldAlert, Sparkles, Volume2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
@@ -19,8 +19,8 @@ const FLOATING_BOTS = [
     nameMl: "ആശ",
     role: "Calm Mode",
     audioSrc: "/assets/voices/aasha.mp3",
-    image: "/manus-storage/public/async-images/B8ksOdKUb9Vr59ixqEDiJw/image-1.webp",
-    accent: "text-[#E05A3F]",
+    image: "/assets/stitch/aasha.png",
+    accent: "text-[#C94B32]",
     ring: "ring-orange-300/70",
   },
   {
@@ -29,8 +29,8 @@ const FLOATING_BOTS = [
     nameMl: "നീല",
     role: "Steps",
     audioSrc: "/assets/voices/neela.mp3",
-    image: "/manus-storage/public/async-images/B8ksOdKUb9Vr59ixqEDiJw/image-2.webp",
-    accent: "text-[#2563EB]",
+    image: "/assets/stitch/neela.png",
+    accent: "text-[#1D4ED8]",
     ring: "ring-blue-300/70",
   },
   {
@@ -39,8 +39,8 @@ const FLOATING_BOTS = [
     nameMl: "കുട്ടി",
     role: "Voice AI",
     audioSrc: "/assets/voices/kutti.mp3",
-    image: "/manus-storage/public/async-images/B8ksOdKUb9Vr59ixqEDiJw/image-3.webp",
-    accent: "text-violet-600",
+    image: "/assets/stitch/kutti.png",
+    accent: "text-violet-700",
     ring: "ring-violet-300/70",
   },
   {
@@ -49,8 +49,8 @@ const FLOATING_BOTS = [
     nameMl: "തണൽ",
     role: "Care QR",
     audioSrc: "/assets/voices/thanal.mp3",
-    image: "/manus-storage/public/async-images/B8ksOdKUb9Vr59ixqEDiJw/image-4.webp",
-    accent: "text-emerald-600",
+    image: "/assets/stitch/thanal.png",
+    accent: "text-emerald-700",
     ring: "ring-emerald-300/70",
   },
 ] as const;
@@ -61,7 +61,7 @@ export function FloatingBotCompanion({ lang, onOpenCalmMode }: FloatingBotCompan
   const [botId, setBotId] = useState<(typeof FLOATING_BOTS)[number]["id"]>("aasha");
   const [speaking, setSpeaking] = useState(false);
   const [input, setInput] = useState("");
-  const [reply, setReply] = useState<string | null>(null);
+  const [reply, setReply] = useState<{ text: string; isFallback?: boolean } | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const bot = FLOATING_BOTS.find(b => b.id === botId) ?? FLOATING_BOTS[0];
@@ -99,6 +99,16 @@ export function FloatingBotCompanion({ lang, onOpenCalmMode }: FloatingBotCompan
       playTapChime();
     }
     setInput("");
+    const online = typeof navigator === "undefined" ? true : navigator.onLine;
+    if (!online) {
+      const offlineReply =
+        lang === "ml"
+          ? `ഓഫ്‌ലൈൻ സഹായം: "${cleaned}" — പതുക്കെ ശ്വസിക്കാം, ഒരു സമയം ഒരു പടി മാത്രം. (AI ഇപ്പോൾ ലഭ്യമല്ല; അടിയന്തര സഹായത്തിന് 112 / DISHA 1056).`
+          : `Offline local guidance: "${cleaned}" — breathe slowly and take one calm step at a time. (AI is offline; not medical/crisis advice — call 112 or DISHA 1056 in emergencies.)`;
+      setReply({ text: offlineReply, isFallback: true });
+      speakText(offlineReply, lang);
+      return;
+    }
     try {
       const res = await converseMutation.mutateAsync({
         botId: bot.id,
@@ -106,7 +116,8 @@ export function FloatingBotCompanion({ lang, onOpenCalmMode }: FloatingBotCompan
         lang,
         speak: true,
       });
-      setReply(res.replyText);
+      const isFallback = res.provider === "offline-fallback";
+      setReply({ text: res.replyText, isFallback });
       if (res.audioBase64 && res.audioMimeType) {
         audioRef.current?.pause();
         const audio = new Audio(`data:${res.audioMimeType};base64,${res.audioBase64}`);
@@ -127,9 +138,9 @@ export function FloatingBotCompanion({ lang, onOpenCalmMode }: FloatingBotCompan
     } catch {
       const fallback =
         lang === "ml"
-          ? `ഞാൻ കൂടെയുണ്ട്. "${cleaned}" — പതുക്കെ ശ്വസിക്കാം, നിങ്ങൾ സുരക്ഷിതമാണ്.`
-          : `I'm right here. "${cleaned}" — breathe slowly with me, you are safe.`;
-      setReply(fallback);
+          ? `ഞാൻ കൂടെയുണ്ട്. "${cleaned}" — പതുക്കെ ശ്വസിക്കാം, നിങ്ങൾ സുരക്ഷിതമാണ്. (AI ലഭ്യമല്ലാത്തതിനാൽ പ്രാദേശിക സഹായം കാണിക്കുന്നു.)`
+          : `I'm right here. "${cleaned}" — breathe slowly with me, one calm step at a time. (Fallback guidance; not medical or crisis care.)`;
+      setReply({ text: fallback, isFallback: true });
       speakText(fallback, lang);
     }
   };
@@ -161,21 +172,21 @@ export function FloatingBotCompanion({ lang, onOpenCalmMode }: FloatingBotCompan
                 type="button"
                 onClick={toggleVoice}
                 aria-label={`Play ${bot.name}'s voice`}
-                className={`w-8 h-8 rounded-full flex items-center justify-center border ${
+                className={`min-w-11 min-h-11 rounded-full flex items-center justify-center border ${
                   speaking
                     ? "bg-[#2563EB] text-white border-[#2563EB]"
-                    : "bg-white text-slate-700 border-slate-200 hover:text-[#2563EB]"
+                    : "bg-white text-slate-700 border-slate-300 hover:text-[#1D4ED8]"
                 }`}
               >
-                {speaking ? <Pause className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                {speaking ? <Pause className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
               </button>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="Close floating companion"
-                className="w-8 h-8 rounded-full bg-white text-slate-500 border border-slate-200 flex items-center justify-center hover:text-slate-900"
+                className="min-w-11 min-h-11 rounded-full bg-white text-slate-700 border border-slate-300 flex items-center justify-center hover:text-slate-900"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
           </div>
@@ -238,33 +249,46 @@ export function FloatingBotCompanion({ lang, onOpenCalmMode }: FloatingBotCompan
               }}
               className="flex items-center gap-1.5"
             >
+              <label htmlFor="floating-bot-input" className="sr-only">
+                {lang === "ml" ? `${bot.nameMl}-നോട് ചോദിക്കൂ` : `Ask ${bot.name}`}
+              </label>
               <input
+                id="floating-bot-input"
                 type="text"
                 value={input}
                 onChange={e => setInput(e.target.value)}
                 placeholder={
                   lang === "ml" ? `${bot.nameMl}-നോട് ചോദിക്കൂ...` : `Ask ${bot.name} anything...`
                 }
-                className="flex-1 h-9 rounded-full border border-slate-200 bg-white px-3 text-xs text-[#0F172A] focus:outline-none focus:border-[#2563EB]"
+                className="flex-1 min-h-11 rounded-full border border-slate-300 bg-white px-3.5 text-xs text-[#0F172A] focus:border-[#2563EB]"
               />
               <button
                 type="submit"
                 disabled={!input.trim() || converseMutation.isPending}
                 aria-label="Send message to bot"
-                className="w-9 h-9 rounded-full bg-[#111111] text-white flex items-center justify-center disabled:opacity-40"
+                className="min-w-11 min-h-11 rounded-full bg-[#111111] text-white flex items-center justify-center disabled:opacity-40"
               >
                 {converseMutation.isPending ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
-                  <Send className="w-3.5 h-3.5" />
+                  <Send className="w-4 h-4" />
                 )}
               </button>
             </form>
           </div>
 
           {reply && (
-            <div className="rounded-2xl bg-blue-50/80 border border-blue-200/70 p-2.5 text-xs font-semibold text-[#0F172A]">
-              {reply}
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-2xl bg-blue-50/90 border border-blue-200 p-3 text-xs font-semibold text-[#0F172A] space-y-1 leading-relaxed"
+            >
+              {reply.isFallback && (
+                <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-100 text-amber-900">
+                  {lang === "ml" ? "ഓഫ്‌ലൈൻ / ലോക്കൽ മറുപടി" : "Offline / Fallback Reply"}
+                </span>
+              )}
+              <p>{reply.text}</p>
             </div>
           )}
 
@@ -274,7 +298,7 @@ export function FloatingBotCompanion({ lang, onOpenCalmMode }: FloatingBotCompan
               setOpen(false);
               setLocation("/app?tab=bots");
             }}
-            className="w-full h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-xs font-bold text-[#0F172A]"
+            className="w-full min-h-11 rounded-full bg-slate-100 hover:bg-slate-200 text-xs font-bold text-[#0F172A]"
           >
             {lang === "ml" ? "മുഴുവൻ ബോട്ട് സ്റ്റുഡിയോ തുറക്കാം →" : "Open Full Bot Studio in App →"}
           </button>

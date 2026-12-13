@@ -1,7 +1,8 @@
+import { prefersReducedMotion } from "@/lib/gsapSetup";
 import { playCalmBell, playTapChime } from "@/lib/sensoryFeedback";
 import { speakText } from "@/lib/speech";
 import { trpc } from "@/lib/trpc";
-import { Language } from "@shared/sahachariData";
+import { Language } from "@shared/thanalData";
 import {
   Check,
   Copy,
@@ -129,6 +130,7 @@ interface ThanalBotsProps {
   initialBotId?: BotId | null;
   newChatTrigger?: number;
   autoPlayVoice?: boolean;
+  offline?: boolean;
   onOpenInChat?: (botId: BotId) => void;
   onOpenCalmMode?: () => void;
 }
@@ -144,9 +146,11 @@ export function ThanalBots({
   initialBotId = null,
   newChatTrigger = 0,
   autoPlayVoice = true,
+  offline = false,
   onOpenInChat,
   onOpenCalmMode,
 }: ThanalBotsProps) {
+  const isOnline = !offline && (typeof navigator === "undefined" ? true : navigator.onLine);
   const [routingMode, setRoutingMode] = useState<"auto" | "manual">(
     initialBotId ? "manual" : "auto"
   );
@@ -193,7 +197,9 @@ export function ThanalBots({
   }, [newChatTrigger]);
 
   useEffect(() => {
-    scrollEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    scrollEndRef.current?.scrollIntoView({
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+    });
   }, [messages.length]);
 
   const stopAudio = () => {
@@ -329,6 +335,50 @@ export function ThanalBots({
     },
   });
 
+  const buildLocalFallbackReply = (
+    prompt: string,
+    targetBot: BotId
+  ): { botId: BotId; replyText: string } => {
+    const lower = prompt.toLowerCase();
+    const resolved: BotId =
+      targetBot === "aasha" ||
+      /loud|noise|calm|breath|panic|scared|anxious|overwhelm|quiet|ശബ്ദം|ശാന്ത|പേടി|ഭയം/.test(lower)
+        ? "aasha"
+        : targetBot === "neela" ||
+            /metro|bus|boat|water|ticket|seat|station|travel|way|step|ബസ്|മെട്രോ|യാത്ര|വഴി/.test(lower)
+          ? "neela"
+          : targetBot === "thanal" ||
+              /qr|passport|whatsapp|emergency|share|card|print|caregiver|doctor|teacher|കാർഡ്|പാസ്പോർട്ട്/.test(lower)
+            ? "thanal"
+            : "kutti";
+
+    if (lang === "ml") {
+      const byBot: Record<BotId, string> = {
+        aasha:
+          "ഓഫ്‌ലൈൻ ശാന്തത സഹായം: പതുക്കെ 4 സെക്കൻഡ് ശ്വാസം എടുക്കൂ, 4 സെക്കൻഡ് പുറത്തേക്ക് വിടൂ. ആവശ്യമുണ്ടെങ്കിൽ 1-Tap Calm Mode തുറക്കാം.",
+        neela:
+          "ഓഫ്‌ലൈൻ വഴികാട്ടി: ഇപ്പോൾ അടുത്ത ഒരു ചെറിയ പടി മാത്രം ശ്രദ്ധിക്കൂ. ധൃതി വേണ്ട, ശാന്തമായി മുന്നോട്ട് പോകാം.",
+        kutti:
+          "ഓഫ്‌ലൈൻ സഹായം: നിങ്ങളുടെ കാര്യം ചെറിയ 3-4 പടികളായി എഴുതാം. AI ബിൽഡർ ഓൺലൈനിൽ കൂടുതൽ വിശദമായി തയ്യാറാക്കും.",
+        thanal:
+          "ഓഫ്‌ലൈൻ കെയർ സഹായം: നിങ്ങളുടെ ലോക്കൽ കെയർ പാസ്‌പോർട്ടും A4 പ്രിന്റ് കാർഡും ഇപ്പോൾ തന്നെ ഉപയോഗിക്കാം. ക്ലൗഡ് സിങ്കിന് ഇന്റർനെറ്റ് ആവശ്യമാണ്.",
+      };
+      return { botId: resolved, replyText: byBot[resolved] };
+    }
+
+    const byBotEn: Record<BotId, string> = {
+      aasha:
+        "Offline local guidance: Breathe in slowly for 4 seconds and out for 4 seconds. You can open 1-Tap Calm Mode anytime for quiet need cards.",
+      neela:
+        "Offline step guidance: Focus only on the next single small step right now, with a gentle 2-minute pause before changing activities.",
+      kutti:
+        "Offline routine helper: Break this moment into 3–4 small calm steps, starting with water and a quiet spot. Full AI phrasing requires internet.",
+      thanal:
+        "Offline Care Circle note: Your local Care Passport, trigger logs, and A4 print cards remain ready on this device. Cloud QR sharing requires internet.",
+    };
+    return { botId: resolved, replyText: byBotEn[resolved] };
+  };
+
   const startSarvamRecording = async (forVoiceTalkBot?: BotId) => {
     if (forVoiceTalkBot) {
       setVoiceTalkBotId(forVoiceTalkBot);
@@ -336,6 +386,15 @@ export function ThanalBots({
     if (listening) {
       mediaRecorderRef.current?.stop();
       setListening(false);
+      return;
+    }
+
+    if (!isOnline) {
+      toast.info(
+        lang === "ml"
+          ? "ഓഫ്‌ലൈൻ മോഡിൽ Sarvam AI ശബ്ദ തിരിച്ചറിയൽ ലഭ്യമല്ല. താഴെ ടൈപ്പ് ചെയ്യാം."
+          : "Sarvam AI voice transcription requires internet. Please type your message below."
+      );
       return;
     }
 
@@ -416,6 +475,26 @@ export function ThanalBots({
     setMessages(prev => [...prev, userMsg]);
     setInputText("");
 
+    if (!isOnline) {
+      const targetBot = routingMode === "auto" ? "aasha" : activeBotId;
+      const local = buildLocalFallbackReply(trimmed, targetBot);
+      setActiveBotId(local.botId);
+      const botMsg: ChatMessage = {
+        id: `bot-off-${Date.now()}`,
+        role: "bot",
+        botId: local.botId,
+        text: local.replyText,
+        time: nowTime(),
+        provider: "offline-fallback",
+        voiceProvider: "Device Voice",
+      };
+      setMessages(prev => [...prev, botMsg]);
+      if (autoPlayVoice) {
+        speakText(local.replyText, lang);
+      }
+      return;
+    }
+
     converseMutation.mutate({
       botId: routingMode === "auto" ? "auto" : activeBotId,
       message: trimmed,
@@ -425,6 +504,14 @@ export function ThanalBots({
   };
 
   const handleRegenerate = (botMessageIndex: number) => {
+    if (!isOnline) {
+      toast.info(
+        lang === "ml"
+          ? "AI റീജനറേറ്റ് ചെയ്യാൻ ഇന്റർനെറ്റ് ആവശ്യമാണ്."
+          : "Regenerating AI replies requires an internet connection."
+      );
+      return;
+    }
     // Find the user message right before this bot message
     for (let i = botMessageIndex - 1; i >= 0; i--) {
       if (messages[i]?.role === "user") {
@@ -619,8 +706,9 @@ export function ThanalBots({
                   <button
                     type="button"
                     onClick={() => playBotIntro(bot)}
+                    aria-label={`Hear ${bot.name}'s exact voice`}
                     title={`Hear ${bot.name}'s exact voice`}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-[#181C1B] dark:text-[#E6EAE8] text-sm font-medium hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321] transition-colors"
+                    className="min-w-11 min-h-11 inline-flex items-center justify-center px-3 py-2 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-[#181C1B] dark:text-[#E6EAE8] text-sm font-medium hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321] transition-colors"
                   >
                     <Volume2 className={`w-4 h-4 ${isSpeaking ? "text-[#005F55] dark:text-[#7CD6C8] animate-pulse" : ""}`} />
                   </button>
@@ -831,14 +919,27 @@ export function ThanalBots({
                             {msg.emotionLabel}
                           </span>
                         )}
+                        {msg.provider === "offline-fallback" && (
+                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
+                            {lang === "ml" ? "ഓഫ്‌ലൈൻ / ടെംപ്ലേറ്റ് മറുപടി" : "Offline / Fallback Reply"}
+                          </span>
+                        )}
                         <span className="text-[11px] font-mono text-[#525B58] dark:text-[#9BA5A1]">
                           {msg.time}
                         </span>
                       </div>
 
-                      <div className="text-[15px] leading-[1.6] text-[#181C1B] dark:text-[#E6EAE8] max-w-prose whitespace-pre-wrap">
+                      <div className="text-[15px] leading-[1.65] text-[#181C1B] dark:text-[#E6EAE8] max-w-prose whitespace-pre-wrap">
                         {msg.text}
                       </div>
+
+                      {msg.provider === "offline-fallback" && (
+                        <p className="text-[11px] text-[#525B58] dark:text-[#9BA5A1]">
+                          {lang === "ml"
+                            ? "കുറിപ്പ്: ഇത് ദൈനംദിന സഹായം മാത്രമാണ് — മെഡിക്കൽ അല്ലെങ്കിൽ അടിയന്തര ചികിത്സാ നിർദ്ദേശമല്ല (DISHA 1056 / 112)."
+                            : "Daily support guidance only — not medical, clinical, or crisis advice. For emergencies call 112 or DISHA 1056."}
+                        </p>
+                      )}
 
                       <div className="flex flex-wrap items-center gap-1 pt-0.5">
                         <button
@@ -904,14 +1005,22 @@ export function ThanalBots({
       <div className="px-4 sm:px-6 pb-5 pt-2 bg-white dark:bg-[#111413] shrink-0">
         <div className="max-w-[740px] mx-auto flex flex-col gap-2">
           {sttStatus && (
-            <div className="text-xs font-medium text-[#005F55] dark:text-[#7CD6C8] flex items-center gap-2 px-1">
+            <div
+              role="status"
+              aria-live="polite"
+              className="text-xs font-medium text-[#005F55] dark:text-[#7CD6C8] flex items-center gap-2 px-1"
+            >
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
               <span>{sttStatus}</span>
             </div>
           )}
 
           <div className="rounded-xl bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] focus-within:border-[#005F55] dark:focus-within:border-[#7CD6C8] transition-colors">
+            <label htmlFor="thanal-chat-composer" className="sr-only">
+              {lang === "ml" ? "തണൽ ചാറ്റ് സന്ദേശം" : "Message THANAL"}
+            </label>
             <textarea
+              id="thanal-chat-composer"
               rows={2}
               value={inputText}
               onChange={e => setInputText(e.target.value)}
@@ -992,7 +1101,7 @@ export function ThanalBots({
                   onClick={() => handleSend()}
                   disabled={!inputText.trim() || converseMutation.isPending}
                   aria-label="Send message"
-                  className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] hover:opacity-90 disabled:opacity-40 transition-opacity"
+                  className="inline-flex items-center justify-center min-w-11 min-h-11 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] hover:opacity-90 disabled:opacity-40 transition-opacity"
                 >
                   {converseMutation.isPending ? (
                     <Loader2 className="w-4 h-4 animate-spin" />

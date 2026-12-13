@@ -35,17 +35,23 @@ export interface RoutineItem {
   steps: RoutineStep[];
   createdBy: string;
   createdAt?: string;
+  source?: "ai" | "fallback" | "preset";
+  isFallback?: boolean;
+  fallbackReason?: string | null;
+  disclaimer?: string | null;
 }
 
 export interface TriggerLogItem {
   id?: number;
+  clientId?: string;
+  clientSyncId?: string | null;
   triggerTag: string;
   calmerTag: string;
   effectiveness: 1 | 2 | 3;
   context: RoutineContext;
   loggedBy: string;
   note: string;
-  createdAt: string;
+  createdAt: string | Date;
 }
 
 export interface CarePassportData {
@@ -87,6 +93,7 @@ export const PRESET_ROUTINES: RoutineItem[] = [
     nameMl: "കൊച്ചി വാട്ടർ മെട്രോയും ബസ് യാത്രയും",
     context: "transit",
     createdBy: "preset",
+    source: "preset",
     steps: [
       {
         id: "wm-1",
@@ -136,6 +143,7 @@ export const PRESET_ROUTINES: RoutineItem[] = [
     nameMl: "ബഡ്സ് സ്കൂൾ പ്രഭാതം",
     context: "school",
     createdBy: "preset",
+    source: "preset",
     steps: [
       {
         id: "bm-1",
@@ -177,6 +185,7 @@ export const PRESET_ROUTINES: RoutineItem[] = [
     nameMl: "ആശുപത്രി സന്ദർശനം (PHC)",
     context: "hospital",
     createdBy: "preset",
+    source: "preset",
     steps: [
       {
         id: "phc-1",
@@ -218,6 +227,7 @@ export const PRESET_ROUTINES: RoutineItem[] = [
     nameMl: "പഠനവും സെൻസറി വിശ്രമവും",
     context: "home",
     createdBy: "preset",
+    source: "preset",
     steps: [
       {
         id: "hb-1",
@@ -317,7 +327,7 @@ export const CALMER_OPTIONS = [
 ];
 
 export const DEFAULT_PASSPORT: CarePassportData = {
-  profileKey: "default",
+  profileKey: "local",
   displayName: "Aarav (Demo Profile)",
   preferredLanguage: "ml",
   communicationStyleEn:

@@ -22,6 +22,13 @@
       "when": 1797077695345,
       "tag": "0002_nifty_hercules",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1797164000000,
+      "tag": "0003_security_hardening",
+      "breakpoints": true
     }
   ]
 }

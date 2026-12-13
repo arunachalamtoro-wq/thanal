@@ -9,6 +9,9 @@ export function publicPlatformConfig(env: NodeJS.ProcessEnv = process.env) {
 }
 
 export function publicPlatformScript(env: NodeJS.ProcessEnv = process.env): string {
-  const json = JSON.stringify(publicPlatformConfig(env)).replaceAll("<", "\\u003c");
+  const json = JSON.stringify(publicPlatformConfig(env))
+    .replaceAll("<", "\\u003c")
+    .replaceAll(">", "\\u003e")
+    .replaceAll("/", "\\u002f");
   return `window.__MANUS_CONFIG__=${json};`;
 }

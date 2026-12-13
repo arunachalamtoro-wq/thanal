@@ -20,8 +20,8 @@ function isStorageGatewayKeyAllowed(rawKey: string, modeRaw: string | undefined)
     current = decoded;
   }
   const normalized = current.replace(/^\/+/, "");
-  const mode = (modeRaw ?? "").trim();
-  if (mode === "" || mode === "legacy_all") return true;
+  const mode = (modeRaw ?? "").trim() || "strict_public_only";
+  if (mode === "legacy_all") return true;
   if (mode === "strict_public_only") return normalized.startsWith("public/");
   return false;
 }
@@ -40,16 +40,19 @@ export function registerStorageProxy(app: Express) {
     }
 
     if (!ENV.forgeApiUrl || !ENV.forgeApiKey) {
+      res.set("Cache-Control", "no-store");
       res.status(500).send("Storage proxy not configured");
       return;
     }
+
+    const normalizedKey = key.replace(/^\/+/, "");
 
     try {
       const forgeUrl = new URL(
         "v1/storage/presign/get",
         ENV.forgeApiUrl.replace(/\/+$/, "") + "/",
       );
-      forgeUrl.searchParams.set("path", key);
+      forgeUrl.searchParams.set("path", normalizedKey);
 
       const forgeResp = await fetch(forgeUrl, {
         headers: { Authorization: `Bearer ${ENV.forgeApiKey}` },

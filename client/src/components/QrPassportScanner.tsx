@@ -1,4 +1,4 @@
-import { Language } from "@shared/sahachariData";
+import { Language } from "@shared/thanalData";
 import { Camera, CheckCircle2, QrCode, X } from "lucide-react";
 import QrScanner from "qr-scanner";
 import { useEffect, useRef, useState } from "react";
@@ -89,9 +89,9 @@ export function QrPassportScanner({ lang }: QrPassportScannerProps) {
         <button
           type="button"
           onClick={() => setScanning(s => !s)}
-          className={`h-10 px-4 rounded-full font-bold text-xs inline-flex items-center gap-1.5 transition-all ${
+          className={`min-h-11 px-4 rounded-full font-bold text-xs inline-flex items-center gap-1.5 transition-all ${
             scanning
-              ? "bg-rose-600 text-white"
+              ? "bg-rose-700 text-white"
               : "bg-[#111111] text-white hover:bg-[#262626]"
           }`}
         >
@@ -127,13 +127,21 @@ export function QrPassportScanner({ lang }: QrPassportScannerProps) {
       )}
 
       {errorMsg && (
-        <p className="text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5">
+        <p
+          role="alert"
+          aria-live="assertive"
+          className="text-xs font-medium text-amber-900 bg-amber-50 border border-amber-300 rounded-xl px-3.5 py-2.5"
+        >
           {errorMsg}
         </p>
       )}
 
       {lastScanned && (
-        <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2">
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-2 text-xs font-semibold text-emerald-900 bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2"
+        >
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span className="truncate">Scanned: {lastScanned}</span>
         </div>

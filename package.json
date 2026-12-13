@@ -1,6 +1,7 @@
 {
-  "name": "sahachari",
+  "name": "thanal",
   "version": "1.0.0",
+  "description": "Thanal (തണൽ) — Malayalam-first cognitive transition, Calm Mode, Care Passport, and printable care-handoff companion",
   "type": "module",
   "license": "MIT",
   "scripts": {

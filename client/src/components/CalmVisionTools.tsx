@@ -1,5 +1,6 @@
+import { prefersReducedMotion, REDUCED_MOTION_EVENT } from "@/lib/gsapSetup";
 import { playCalmBell, playTapChime } from "@/lib/sensoryFeedback";
-import { Language } from "@shared/sahachariData";
+import { Language } from "@shared/thanalData";
 import { Camera, Hand, Sparkles, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -12,9 +13,16 @@ interface CalmVisionToolsProps {
 export function CalmVisionTools({ lang, onTriggerCalmMode }: CalmVisionToolsProps) {
   const [mode, setMode] = useState<"idle" | "mediapipe" | "mindar">("idle");
   const [status, setStatus] = useState<string>("");
+  const [reducedMotion, setReducedMotion] = useState(() => prefersReducedMotion());
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const sync = () => setReducedMotion(prefersReducedMotion());
+    window.addEventListener(REDUCED_MOTION_EVENT, sync);
+    return () => window.removeEventListener(REDUCED_MOTION_EVENT, sync);
+  }, []);
 
   const stopCamera = () => {
     if (rafRef.current !== null) {
@@ -152,7 +160,7 @@ export function CalmVisionTools({ lang, onTriggerCalmMode }: CalmVisionToolsProp
           <button
             type="button"
             onClick={() => void startMediaPipeHandSignal()}
-            className="h-9 px-3.5 rounded-full bg-[#111111] text-white text-xs font-bold inline-flex items-center gap-1.5 hover:bg-[#262626]"
+            className="min-h-11 px-4 rounded-full bg-[#111111] text-white text-xs font-bold inline-flex items-center gap-1.5 hover:bg-[#262626]"
           >
             <Hand className="w-3.5 h-3.5 text-emerald-400" />
             <span>MediaPipe Hand Signal</span>
@@ -160,16 +168,16 @@ export function CalmVisionTools({ lang, onTriggerCalmMode }: CalmVisionToolsProp
           <button
             type="button"
             onClick={() => void startMindArOverlay()}
-            className="h-9 px-3.5 rounded-full bg-white border border-slate-200 text-black text-xs font-bold inline-flex items-center gap-1.5 hover:bg-slate-50"
+            className="min-h-11 px-4 rounded-full bg-white border border-slate-300 text-black text-xs font-bold inline-flex items-center gap-1.5 hover:bg-slate-50"
           >
-            <Camera className="w-3.5 h-3.5 text-[#2563EB]" />
+            <Camera className="w-3.5 h-3.5 text-[#1D4ED8]" />
             <span>MindAR Card View</span>
           </button>
           {mode !== "idle" && (
             <button
               type="button"
               onClick={stopCamera}
-              className="h-9 px-3 rounded-full bg-rose-600 text-white text-xs font-bold inline-flex items-center gap-1"
+              className="min-h-11 px-4 rounded-full bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1"
             >
               <X className="w-3.5 h-3.5" /> Stop
             </button>
@@ -178,7 +186,11 @@ export function CalmVisionTools({ lang, onTriggerCalmMode }: CalmVisionToolsProp
       </div>
 
       {status && (
-        <p className="text-xs font-semibold text-black bg-white/85 border border-slate-200 rounded-xl px-3.5 py-2">
+        <p
+          role="status"
+          aria-live="polite"
+          className="text-xs font-semibold text-black bg-white/90 border border-slate-200 rounded-xl px-3.5 py-2 leading-relaxed"
+        >
           {status}
         </p>
       )}
@@ -193,7 +205,11 @@ export function CalmVisionTools({ lang, onTriggerCalmMode }: CalmVisionToolsProp
           />
           {mode === "mindar" && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <div className="w-36 h-36 rounded-full border-4 border-emerald-400/80 bg-emerald-400/15 backdrop-blur-xs flex flex-col items-center justify-center text-white text-center animate-pulse shadow-lg">
+              <div
+                className={`w-36 h-36 rounded-full border-4 border-emerald-400/80 bg-emerald-400/15 backdrop-blur-xs flex flex-col items-center justify-center text-white text-center shadow-lg ${
+                  reducedMotion ? "" : "animate-pulse"
+                }`}
+              >
                 <span className="text-xs font-extrabold">Breathe Slowly</span>
                 <span className="text-[11px] font-semibold">പതുക്കെ ശ്വസിക്കാം</span>
               </div>

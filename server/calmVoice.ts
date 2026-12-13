@@ -1,4 +1,4 @@
-import fs from "fs";
+import { ENV } from "./_core/env";
 
 export type BotId = "aasha" | "neela" | "kutti" | "thanal";
 export type NarratorGender = "woman" | "man";
@@ -30,20 +30,7 @@ export const CALM_NARRATOR_VOICES: Record<
 };
 
 export function getElevenLabsApiKey(): string | undefined {
-  let key = process.env.ELEVENLABS_API_KEY;
-  if (!key) {
-    try {
-      const envText = fs.readFileSync(process.cwd() + "/.env", "utf8");
-      const m = envText.match(/^ELEVENLABS_API_KEY=(.+)$/m);
-      if (m?.[1]) {
-        key = m[1].trim();
-        process.env.ELEVENLABS_API_KEY = key;
-      }
-    } catch {
-      // ignore if .env missing
-    }
-  }
-  return key;
+  return ENV.elevenLabsApiKey || undefined;
 }
 
 /**
@@ -211,12 +198,15 @@ export async function synthesizeCalmNarrator(params: {
         return { ...result, voiceProvider: "ElevenLabs Calm Narrator" };
       }
     } catch (err) {
-      console.warn("[Calm Narrator ElevenLabs] Falling back:", err);
+      console.warn(
+        "[Calm Narrator ElevenLabs] Falling back:",
+        err instanceof Error ? err.message : "Request failed"
+      );
     }
   }
 
   // Secondary fallback: Sarvam Bulbul TTS
-  const sarvamKey = process.env.SARVAM_API_KEY;
+  const sarvamKey = ENV.sarvamApiKey;
   if (sarvamKey && cleanText.length > 0) {
     try {
       const res = await fetch("https://api.sarvam.ai/text-to-speech", {

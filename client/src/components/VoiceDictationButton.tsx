@@ -4,7 +4,7 @@ import {
   playRoutineReady,
 } from "@/lib/sensoryFeedback";
 import { trpc } from "@/lib/trpc";
-import { Language } from "@shared/sahachariData";
+import { Language } from "@shared/thanalData";
 import { Loader2, Mic, Square } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -13,12 +13,14 @@ interface VoiceDictationButtonProps {
   lang: Language;
   onTranscript: (text: string) => void;
   label?: string;
+  offline?: boolean;
 }
 
 export function VoiceDictationButton({
   lang,
   onTranscript,
   label,
+  offline = false,
 }: VoiceDictationButtonProps) {
   const [recording, setRecording] = useState(false);
   const [mode, setMode] = useState<"idle" | "browser" | "whisper">("idle");
@@ -159,6 +161,20 @@ export function VoiceDictationButton({
         mediaRecorderRef.current.stop();
       }
       setRecording(false);
+      return;
+    }
+
+    const online = !offline && (typeof navigator === "undefined" ? true : navigator.onLine);
+    if (!online) {
+      // Do not fire server tRPC mutation while offline; try browser speech recognition or notify clearly.
+      const startedBrowser = startBrowserSpeech();
+      if (!startedBrowser) {
+        toast.info(
+          lang === "ml"
+            ? "ഓഫ്‌ലൈൻ മോഡിൽ Sarvam AI ലഭ്യമല്ല — താഴെ ടൈപ്പ് ചെയ്യാം."
+            : "Sarvam AI voice transcription requires internet — you can type your routine below."
+        );
+      }
       return;
     }
 

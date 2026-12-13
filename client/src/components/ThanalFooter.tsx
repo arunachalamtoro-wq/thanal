@@ -1,12 +1,11 @@
-import { Language } from "@shared/sahachariData";
+import { prefersReducedMotion, REDUCED_MOTION_EVENT } from "@/lib/gsapSetup";
+import { Language } from "@shared/thanalData";
 import { ArrowRight, HeartHandshake, MapPin, Printer, Sparkles } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "wouter";
 
-const THANAL_LOGO =
-  "/manus-storage/public/async-images/VRku7a1Rkq5Wn1Y9YT2Pe8/image-3.webp";
-const HERO_SKY_FALLBACK =
-  "/assets/thanal-hero-cover.webp";
+const THANAL_LOGO = "/assets/stitch/logo.png";
+const HERO_SKY_FALLBACK = "/assets/thanal-hero-cover.webp";
 
 interface ThanalFooterProps {
   lang: Language;
@@ -14,6 +13,13 @@ interface ThanalFooterProps {
 
 export function ThanalFooter({ lang }: ThanalFooterProps) {
   const [videoReady, setVideoReady] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(() => prefersReducedMotion());
+
+  useEffect(() => {
+    const sync = () => setReducedMotion(prefersReducedMotion());
+    window.addEventListener(REDUCED_MOTION_EVENT, sync);
+    return () => window.removeEventListener(REDUCED_MOTION_EVENT, sync);
+  }, []);
 
   return (
     <footer className="relative overflow-hidden bg-white pt-14 sm:pt-20">
@@ -39,8 +45,8 @@ export function ThanalFooter({ lang }: ThanalFooterProps) {
               </h3>
               <p className="text-xs sm:text-sm text-black font-medium leading-relaxed max-w-md">
                 {lang === "ml"
-                  ? "ടെക്-എക്സ് കോഗ്നിക്രാഫ്റ്റ് 2026 (കൊച്ചി) വേണ്ടി നിർമ്മിച്ച മലയാളം-ഫസ്റ്റ്, ഓഫ്‌ലൈൻ കെയർ കമ്പാനിയൻ."
-                  : "Malayalam-first, offline-capable transition guide, Calm Mode, WhatsApp Care Passport, and ₹5 printable A4 cards—free forever for families."}
+                  ? "ടെക്-എക്സ് കോഗ്നിക്രാഫ്റ്റ് 2026 (കൊച്ചി) വേണ്ടി നിർമ്മിച്ച മലയാളം-ഫസ്റ്റ്, ഓഫ്‌ലൈൻ സപ്പോർട്ടുള്ള കെയർ കമ്പാനിയൻ."
+                  : "Malayalam-first transition guide with offline-capable core tools, Calm Mode, WhatsApp Care Passport, and ₹5 printable A4 cards—free forever for families."}
               </p>
             </div>
 
@@ -98,18 +104,20 @@ export function ThanalFooter({ lang }: ThanalFooterProps) {
             aria-hidden="true"
             className="w-full h-full object-cover object-bottom opacity-85"
           />
-          <video
-            autoPlay
-            loop
-            muted
-            playsInline
-            onCanPlay={() => setVideoReady(true)}
-            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-1000 ${
-              videoReady ? "opacity-90" : "opacity-0"
-            }`}
-          >
-            <source src="/assets/thanal-backwaters-calm.mp4" type="video/mp4" />
-          </video>
+          {!reducedMotion && (
+            <video
+              autoPlay
+              loop
+              muted
+              playsInline
+              onCanPlay={() => setVideoReady(true)}
+              className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-1000 ${
+                videoReady ? "opacity-90" : "opacity-0"
+              }`}
+            >
+              <source src="/assets/thanal-backwaters-calm.mp4" type="video/mp4" />
+            </video>
+          )}
           <div
             className="absolute inset-x-0 top-0 h-[55%]"
             style={{

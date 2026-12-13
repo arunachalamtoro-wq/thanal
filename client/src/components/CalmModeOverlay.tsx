@@ -1,4 +1,5 @@
-import { CALM_NEED_CARDS, CalmNeedCard, Language } from "@shared/sahachariData";
+import { prefersReducedMotion, REDUCED_MOTION_EVENT } from "@/lib/gsapSetup";
+import { CALM_NEED_CARDS, CalmNeedCard, Language } from "@shared/thanalData";
 import { speakText, stopSpeaking } from "@/lib/speech";
 import { playCalmBell, playTapChime } from "@/lib/sensoryFeedback";
 import { Clock, Droplets, HeartHandshake, Shield, Sparkles, Volume2, VolumeX, X } from "lucide-react";
@@ -15,7 +16,27 @@ export function CalmModeOverlay({ open, lang, onClose }: CalmModeOverlayProps) {
   const [secondsLeft, setSecondsLeft] = useState(4);
   const [activeCard, setActiveCard] = useState<CalmNeedCard | null>(null);
   const [playingAasha, setPlayingAasha] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(() => prefersReducedMotion());
   const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    const sync = () => setReducedMotion(prefersReducedMotion());
+    window.addEventListener(REDUCED_MOTION_EVENT, sync);
+    return () => window.removeEventListener(REDUCED_MOTION_EVENT, sync);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        stopSpeaking();
+        if (audioRef.current) audioRef.current.pause();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
 
   useEffect(() => {
     if (!open) {
@@ -112,19 +133,19 @@ export function CalmModeOverlay({ open, lang, onClose }: CalmModeOverlayProps) {
         <div className="bg-white/65 backdrop-blur-2xl border border-white/90 shadow-[0_12px_36px_-14px_rgba(15,47,42,0.14)] rounded-3xl px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src="/manus-storage/public/async-images/B8ksOdKUb9Vr59ixqEDiJw/image-1.webp"
+              src="/assets/stitch/aasha.png"
               alt="Aasha Calm Companion"
-              className="w-11 h-11 sm:w-12 sm:h-12 object-contain shrink-0 drop-shadow"
+              className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl object-contain shrink-0 drop-shadow"
               onError={e => {
                 e.currentTarget.style.display = "none";
               }}
             />
             <div className="min-w-0">
-              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-emerald-800">
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>{lang === "ml" ? "1-ടാപ്പ് ശാന്തത മോഡ്" : "1-Tap Calm Mode · ശാന്തത മോഡ്"}</span>
               </div>
-              <h2 className="text-lg sm:text-2xl font-extrabold text-[#0F2F2A] truncate">
+              <h2 className="text-lg sm:text-2xl font-extrabold text-[#0F2F2A] leading-relaxed">
                 {lang === "ml" ? "ധൃതി വേണ്ട. നിങ്ങൾ സുരക്ഷിതനാണ്." : "No rush. You are safe here."}
               </h2>
             </div>
@@ -191,20 +212,31 @@ export function CalmModeOverlay({ open, lang, onClose }: CalmModeOverlayProps) {
             <div className="flex flex-col items-center justify-center py-2">
               <div className="relative w-52 h-52 sm:w-60 sm:h-60 flex items-center justify-center">
                 <div
-                  className={`absolute inset-0 rounded-full bg-gradient-to-br from-sky-300/40 via-emerald-300/35 to-teal-300/40 border border-white/80 blur-[1px] transition-transform duration-[4000ms] ease-in-out ${
-                    phase === "in" ? "scale-105 opacity-95" : "scale-75 opacity-55"
+                  className={`absolute inset-0 rounded-full bg-gradient-to-br from-sky-300/40 via-emerald-300/35 to-teal-300/40 border border-white/80 blur-[1px] ${
+                    reducedMotion
+                      ? ""
+                      : `transition-transform duration-[4000ms] ease-in-out ${
+                          phase === "in" ? "scale-105 opacity-95" : "scale-75 opacity-55"
+                        }`
                   }`}
                 />
                 <div
-                  className={`absolute inset-5 rounded-full bg-white/55 backdrop-blur-xl border border-white/90 shadow-inner transition-transform duration-[4000ms] ease-in-out ${
-                    phase === "in" ? "scale-100" : "scale-90"
+                  className={`absolute inset-5 rounded-full bg-white/55 backdrop-blur-xl border border-white/90 shadow-inner ${
+                    reducedMotion
+                      ? ""
+                      : `transition-transform duration-[4000ms] ease-in-out ${
+                          phase === "in" ? "scale-100" : "scale-90"
+                        }`
                   }`}
                 />
-                <div className="relative z-10 w-36 h-36 sm:w-40 sm:h-40 rounded-full bg-white/85 backdrop-blur-2xl shadow-[0_14px_34px_-12px_rgba(16,185,129,0.28)] border border-white flex flex-col items-center justify-center text-center px-3">
-                  <span className="text-3xl font-extrabold text-emerald-700 tabular-nums leading-none">
+                <div className="relative z-10 w-36 h-36 sm:w-40 sm:h-40 rounded-full bg-white/90 backdrop-blur-2xl shadow-[0_14px_34px_-12px_rgba(16,185,129,0.28)] border border-white flex flex-col items-center justify-center text-center px-3">
+                  <span className="text-3xl font-extrabold text-emerald-800 tabular-nums leading-none">
                     {secondsLeft}
                   </span>
-                  <span className="text-base sm:text-lg font-extrabold text-[#0F2F2A] mt-1.5 leading-tight">
+                  <span
+                    aria-live="polite"
+                    className="text-base sm:text-lg font-extrabold text-[#0F2F2A] mt-1.5 leading-relaxed"
+                  >
                     {phase === "in"
                       ? lang === "ml"
                         ? "ശ്വാസം എടുക്കാം"
@@ -213,7 +245,7 @@ export function CalmModeOverlay({ open, lang, onClose }: CalmModeOverlayProps) {
                         ? "ശ്വാസം വിടാം"
                         : "Breathe Out"}
                   </span>
-                  <span className="text-[11px] font-semibold text-slate-500 mt-0.5">
+                  <span className="text-[11px] font-semibold text-slate-700 mt-0.5">
                     {phase === "in" ? "പതുക്കെ · Slowly" : "സാവധാനം · Gently"}
                   </span>
                 </div>
@@ -228,7 +260,15 @@ export function CalmModeOverlay({ open, lang, onClose }: CalmModeOverlayProps) {
                     : "bg-white/80 backdrop-blur-xl border border-white text-[#0F2F2A] hover:bg-white"
                 }`}
               >
-                <Volume2 className={`w-4 h-4 ${playingAasha ? "animate-pulse" : "text-emerald-600"}`} />
+                <Volume2
+                  className={`w-4 h-4 ${
+                    playingAasha
+                      ? reducedMotion
+                        ? "text-white"
+                        : "animate-pulse"
+                      : "text-emerald-700"
+                  }`}
+                />
                 <span>
                   {playingAasha
                     ? lang === "ml"

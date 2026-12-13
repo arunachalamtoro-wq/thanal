@@ -9,6 +9,7 @@ import { useEffect } from "react";
 import { Route, Switch, useLocation } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
+import { syncReducedMotionClass } from "./lib/gsapSetup";
 
 function ScrollToTop() {
   const [location] = useLocation();
@@ -35,6 +36,15 @@ function Router() {
 }
 
 function App() {
+  useEffect(() => {
+    syncReducedMotionClass();
+    const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (!mq) return;
+    const handleChange = () => syncReducedMotionClass();
+    mq.addEventListener?.("change", handleChange);
+    return () => mq.removeEventListener?.("change", handleChange);
+  }, []);
+
   return (
     <ErrorBoundary>
       <ThemeProvider defaultTheme="light" switchable={true}>

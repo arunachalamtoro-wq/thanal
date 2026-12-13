@@ -6,15 +6,15 @@ import {
   PRESET_ROUTINES,
   RoutineItem,
   TriggerLogItem,
-} from "@shared/sahachariData";
+} from "@shared/thanalData";
 
 export type NarratorVoice = "woman" | "man";
 
 const KEYS = {
-  routines: "sahachari_routines_v1",
-  logs: "sahachari_logs_v1",
-  passport: "sahachari_passport_v1",
-  lang: "sahachari_lang_v1",
+  routines: "thanal_routines_v1",
+  logs: "thanal_logs_v1",
+  passport: "thanal_passport_v1",
+  lang: "thanal_lang_v1",
   narratorVoice: "thanal_calm_narrator_voice_v1",
 };
 

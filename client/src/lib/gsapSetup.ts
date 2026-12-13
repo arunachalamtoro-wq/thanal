@@ -54,13 +54,32 @@ gsap.registerPlugin(
 );
 
 // Calm, organic ease for sensory-safe assistive UI
-CustomEase.create("sahachariCalm", "0.22, 1, 0.36, 1");
+CustomEase.create("thanalCalm", "0.22, 1, 0.36, 1");
+
+export const REDUCED_MOTION_STORAGE_KEY = "thanal_reduced_motion";
+export const REDUCED_MOTION_EVENT = "thanal:reduced-motion";
 
 export function prefersReducedMotion(): boolean {
   if (typeof window === "undefined") return true;
-  const userSetting = localStorage.getItem("sahachari_reduced_motion") === "true";
-  const osSetting = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+  const userSetting =
+    localStorage.getItem(REDUCED_MOTION_STORAGE_KEY) === "true";
+  const osSetting =
+    window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
   return userSetting || osSetting;
+}
+
+export function syncReducedMotionClass(explicitValue?: boolean): boolean {
+  if (typeof window === "undefined") return true;
+  const active =
+    typeof explicitValue === "boolean"
+      ? explicitValue ||
+        (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false)
+      : prefersReducedMotion();
+  document.documentElement.classList.toggle("thanal-reduced-motion", active);
+  window.dispatchEvent(
+    new CustomEvent(REDUCED_MOTION_EVENT, { detail: { active } })
+  );
+  return active;
 }
 
 export { gsap, ScrollTrigger, useGSAP };

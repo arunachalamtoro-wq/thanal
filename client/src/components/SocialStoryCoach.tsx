@@ -1,6 +1,6 @@
 import { playTapChime } from "@/lib/sensoryFeedback";
 import { speakText } from "@/lib/speech";
-import { Language } from "@shared/sahachariData";
+import { Language } from "@shared/thanalData";
 import { Story } from "inkjs";
 import { BookOpen, Hand, RotateCcw, Sparkles, Volume2 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -165,16 +165,16 @@ export function SocialStoryCoach({ lang }: SocialStoryCoachProps) {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {(Object.keys(STORIES) as StoryKey[]).map(key => (
             <button
               key={key}
               type="button"
               onClick={() => startStory(key)}
-              className={`h-7 px-2.5 rounded-full text-[11px] font-bold transition-all ${
+              className={`min-h-11 px-3.5 rounded-full text-xs font-bold transition-all ${
                 storyKey === key
                   ? "bg-[#111111] text-white"
-                  : "bg-white border border-slate-200 text-black hover:bg-slate-50"
+                  : "bg-white border border-slate-300 text-black hover:bg-slate-50"
               }`}
             >
               {lang === "ml" ? STORIES[key].labelMl : STORIES[key].labelEn}
@@ -183,27 +183,28 @@ export function SocialStoryCoach({ lang }: SocialStoryCoachProps) {
           <button
             type="button"
             onClick={() => startStory(storyKey)}
-            className="h-7 px-2.5 rounded-full bg-white border border-slate-200 text-[11px] font-bold text-black inline-flex items-center gap-1 hover:bg-slate-50"
+            aria-label={lang === "ml" ? "കഥ വീണ്ടും തുടങ്ങാം" : "Restart social story"}
+            className="min-h-11 min-w-11 px-3 rounded-full bg-white border border-slate-300 text-xs font-bold text-black inline-flex items-center justify-center gap-1 hover:bg-slate-50"
           >
-            <RotateCcw className="w-3 h-3" />
+            <RotateCcw className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
 
-      <div className="space-y-2">
+      <div className="space-y-2" aria-live="polite">
         {lines.map((line, i) => (
           <div
             key={i}
-            className="rounded-2xl bg-white/90 border border-slate-200/80 px-4 py-3 text-xs sm:text-sm font-medium text-black flex items-start justify-between gap-2"
+            className="rounded-2xl bg-white/90 border border-slate-200/80 px-4 py-3 text-xs sm:text-sm font-medium text-black flex items-start justify-between gap-2 leading-relaxed"
           >
             <span>{line}</span>
             <button
               type="button"
               onClick={() => speakText(line, lang)}
-              className="p-1.5 rounded-full bg-blue-50 text-[#2563EB] hover:bg-blue-100 shrink-0"
+              className="min-w-11 min-h-11 rounded-full bg-blue-50 text-[#1D4ED8] hover:bg-blue-100 shrink-0 inline-flex items-center justify-center"
               aria-label="Speak line"
             >
-              <Volume2 className="w-3.5 h-3.5" />
+              <Volume2 className="w-4 h-4" />
             </button>
           </div>
         ))}

@@ -1,4 +1,4 @@
-import { KERALA_SUPPORT_CENTRES, Language, SupportCentre } from "@shared/sahachariData";
+import { KERALA_SUPPORT_CENTRES, Language, SupportCentre } from "@shared/thanalData";
 import { ExternalLink, MapPin } from "lucide-react";
 import { useState } from "react";
 
@@ -97,23 +97,29 @@ export function KeralaSupportMap({ lang }: KeralaSupportMapProps) {
             return (
               <div
                 key={centre.id}
-                onClick={() => focusCentre(centre)}
-                className={`p-4 rounded-2xl border-2 cursor-pointer transition-all ${
+                className={`p-4 rounded-2xl border-2 transition-all ${
                   isSelected
                     ? "bg-[#E6F0EC] border-[#1B5E53]"
                     : "bg-white border-[#DDD5C7] hover:border-[#1B5E53]/50"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${meta.badge}`}>
-                    {lang === "ml" ? meta.ml : meta.en}
-                  </span>
-                  <span className="text-xs text-[#4C5F5A]">{centre.district}</span>
-                </div>
-                <h4 className="font-bold text-[#143D36] text-sm sm:text-base leading-snug">
-                  {lang === "ml" ? centre.nameMl : centre.nameEn}
-                </h4>
-                <p className="text-xs text-[#4C5F5A] mt-1">{centre.services}</p>
+                <button
+                  type="button"
+                  onClick={() => focusCentre(centre)}
+                  aria-pressed={isSelected}
+                  className="w-full text-left"
+                >
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${meta.badge}`}>
+                      {lang === "ml" ? meta.ml : meta.en}
+                    </span>
+                    <span className="text-xs text-[#4C5F5A]">{centre.district}</span>
+                  </div>
+                  <h4 className="font-bold text-[#143D36] text-sm sm:text-base leading-relaxed">
+                    {lang === "ml" ? centre.nameMl : centre.nameEn}
+                  </h4>
+                  <p className="text-xs text-[#4C5F5A] mt-1">{centre.services}</p>
+                </button>
                 <div className="flex items-center justify-between mt-3 pt-2 border-t border-[#1B5E53]/10">
                   <span className="text-xs text-[#4C5F5A] flex items-start gap-1.5 min-w-0 flex-1 break-words leading-snug">
                     <MapPin className="w-3.5 h-3.5 shrink-0 text-[#1B5E53] mt-0.5" />
@@ -123,8 +129,7 @@ export function KeralaSupportMap({ lang }: KeralaSupportMapProps) {
                     href={`https://www.google.com/maps/dir/?api=1&destination=${centre.lat},${centre.lng}`}
                     target="_blank"
                     rel="noreferrer"
-                    onClick={e => e.stopPropagation()}
-                    className="text-xs font-semibold text-[#1B5E53] hover:underline flex items-center gap-1 shrink-0 ml-3"
+                    className="min-h-11 px-2 text-xs font-semibold text-[#1B5E53] hover:underline inline-flex items-center gap-1 shrink-0 ml-3"
                   >
                     <span>{lang === "ml" ? "വഴി" : "Directions"}</span>
                     <ExternalLink className="w-3 h-3" />

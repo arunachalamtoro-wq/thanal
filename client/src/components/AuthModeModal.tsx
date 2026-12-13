@@ -1,9 +1,9 @@
 import { startLogin } from "@/const";
 import { playTapChime } from "@/lib/sensoryFeedback";
 import { trpc } from "@/lib/trpc";
-import { Language } from "@shared/sahachariData";
+import { Language } from "@shared/thanalData";
 import { CheckCircle2, Cloud, LogOut, ShieldCheck, Smartphone, User, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 
@@ -19,10 +19,15 @@ export function AuthControl({ lang }: AuthControlProps) {
       : "Family Caregiver"
   );
 
-  const meQuery = trpc.auth.me.useQuery(undefined, { retry: false });
+  const isOnline = typeof navigator !== "undefined" ? navigator.onLine : true;
+  const meQuery = trpc.auth.me.useQuery(undefined, {
+    enabled: isOnline,
+    retry: false,
+  });
   const utils = trpc.useUtils();
   const logoutMutation = trpc.auth.logout.useMutation({
     onSuccess: () => {
+      utils.auth.me.setData(undefined, null);
       utils.auth.me.invalidate();
       toast.success(
         lang === "ml"
@@ -31,6 +36,15 @@ export function AuthControl({ lang }: AuthControlProps) {
       );
     },
   });
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
 
   const user = meQuery.data;
   const isCloud = Boolean(user);
@@ -52,7 +66,7 @@ export function AuthControl({ lang }: AuthControlProps) {
           playTapChime();
           setOpen(true);
         }}
-        className="h-9 px-3 rounded-full thanal-glass text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 hover:bg-white transition-all"
+        className="min-h-11 px-3.5 rounded-full thanal-glass text-xs font-semibold text-slate-800 inline-flex items-center gap-1.5 hover:bg-white transition-all"
       >
         {isCloud ? (
           <>
@@ -73,6 +87,9 @@ export function AuthControl({ lang }: AuthControlProps) {
         typeof document !== "undefined" &&
         createPortal(
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="auth-modal-title"
             className="fixed inset-0 z-[999] bg-slate-900/40 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
             onClick={() => setOpen(false)}
           >
@@ -85,15 +102,15 @@ export function AuthControl({ lang }: AuthControlProps) {
                 <span className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">
                   Hybrid Auth · Cloud + Offline
                 </span>
-                <h3 className="text-xl font-bold text-[#0F172A] mt-0.5">
+                <h3 id="auth-modal-title" className="text-xl font-bold text-[#0F172A] mt-0.5">
                   {lang === "ml" ? "അക്കൗണ്ട് & ഓഫ്‌ലൈൻ സിങ്ക്" : "Cloud Sync & Offline Mode"}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 hover:bg-slate-200"
-                aria-label="Close"
+                className="min-w-11 min-h-11 rounded-full bg-slate-100 flex items-center justify-center text-slate-700 hover:bg-slate-200"
+                aria-label="Close account modal"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -169,23 +186,27 @@ export function AuthControl({ lang }: AuthControlProps) {
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-500 leading-relaxed">
+              <p className="text-xs text-slate-700 leading-relaxed">
                 {lang === "ml"
-                  ? "ലോഗിൻ ഇല്ലാതെ തന്നെ നിങ്ങളുടെ ഫോണിൽ സുരക്ഷിതമായി പ്രവർത്തിക്കും."
-                  : "Works immediately with zero login and zero internet on any Android phone."}
+                  ? "ലോഗിൻ ഇല്ലാതെ തന്നെ preset റൂട്ടീനുകളും ശാന്തത മോഡും പ്രാദേശിക കുറിപ്പുകളും പ്രവർത്തിക്കും."
+                  : "Preset routines, Calm Mode, local logs, and A4 printing work without login."}
               </p>
               <div className="flex gap-2">
+                <label htmlFor="offline-profile-name" className="sr-only">
+                  Caregiver or family profile name
+                </label>
                 <input
+                  id="offline-profile-name"
                   type="text"
                   value={localName}
                   onChange={e => setLocalName(e.target.value)}
                   placeholder="Caregiver / Family Name"
-                  className="flex-1 h-10 rounded-full border border-slate-200 bg-slate-50 px-3.5 text-xs font-medium text-[#0F172A] focus:outline-none focus:border-[#2563EB]"
+                  className="flex-1 min-h-11 rounded-full border border-slate-300 bg-slate-50 px-3.5 text-xs font-medium text-[#0F172A] focus:border-[#2563EB]"
                 />
                 <button
                   type="button"
                   onClick={handleSaveOfflineProfile}
-                  className="h-10 px-4 rounded-full bg-emerald-600 text-white font-bold text-xs hover:bg-emerald-700"
+                  className="min-h-11 px-4 rounded-full bg-emerald-700 text-white font-bold text-xs hover:bg-emerald-800"
                 >
                   {lang === "ml" ? "സേവ്" : "Use Offline"}
                 </button>

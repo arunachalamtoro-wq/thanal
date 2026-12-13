@@ -82,6 +82,21 @@
 }
 
 @layer base {
+/* Global keyboard focus visibility */
+  :focus-visible {
+    outline: 2.5px solid #2563EB;
+    outline-offset: 2px;
+  }
+  .dark :focus-visible {
+    outline-color: #7CD6C8;
+  }
+  /* Readable Malayalam line-height and safe wrapping */
+  :lang(ml),
+  .ml-readable {
+    line-height: 1.65;
+    overflow-wrap: break-word;
+    word-break: break-word;
+  }
   * {
     @apply border-border outline-ring/50;
   }
@@ -180,13 +195,26 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   .thanal-marquee-track,
-  .thanal-orb {
-    animation: none;
+  .thanal-orb,
+  .calm-breathe-ring,
+  .animate-pulse,
+  .animate-bounce {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
   }
 }
 
-@keyframes sahachari-breathe {
+@keyframes thanal-breathe {
   0%, 100% {
     transform: scale(0.88);
     opacity: 0.82;
@@ -198,30 +226,37 @@
 }
 
 .calm-breathe-ring {
-  animation: sahachari-breathe 8s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  animation: thanal-breathe 8s cubic-bezier(0.37, 0, 0.63, 1) infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .calm-breathe-ring {
-    animation: none;
-  }
+.thanal-reduced-motion {
+  scroll-behavior: auto;
 }
 
-.sahachari-reduced-motion *,
-.sahachari-reduced-motion *::before,
-.sahachari-reduced-motion *::after {
+.thanal-reduced-motion .thanal-marquee-track,
+.thanal-reduced-motion .thanal-orb,
+.thanal-reduced-motion .calm-breathe-ring,
+.thanal-reduced-motion .animate-pulse,
+.thanal-reduced-motion .animate-bounce {
+  animation: none !important;
+}
+
+.thanal-reduced-motion *,
+.thanal-reduced-motion *::before,
+.thanal-reduced-motion *::after {
   animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
 }
 
-.sahachari-high-contrast {
+.thanal-high-contrast {
   --background: #FFFFFF;
   --foreground: #000000;
   --border: #111111;
   --muted-foreground: #1E293B;
 }
 
-.sahachari-large-text {
+.thanal-large-text {
   font-size: 112%;
 }
 

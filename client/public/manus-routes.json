@@ -1,7 +1,7 @@
 {
   "routes": [
-    { "path": "/", "title": "Sahachari (സഹചാരി) — Cognitive Transition & Care-Handoff Companion" },
-    { "path": "/app", "title": "Sahachari Live Companion App" },
+    { "path": "/", "title": "Thanal (തണൽ) — Cognitive Transition & Care-Handoff Companion" },
+    { "path": "/app", "title": "Thanal Live Companion App" },
     { "path": "/print/:slug", "title": "Printable A4 Visual Routine & Pocket Calm Card" }
   ]
 }

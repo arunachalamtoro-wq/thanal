@@ -9,7 +9,23 @@ import { StepIcon } from "@/components/StepIcon";
 import { BotId, STITCH_BOTS, ThanalBots } from "@/components/ThanalBots";
 import { VoiceDictationButton } from "@/components/VoiceDictationButton";
 import { useTheme } from "@/contexts/ThemeContext";
-import { gsap, prefersReducedMotion, useGSAP } from "@/lib/gsapSetup";
+import {
+  gsap,
+  prefersReducedMotion,
+  REDUCED_MOTION_STORAGE_KEY,
+  syncReducedMotionClass,
+  useGSAP,
+} from "@/lib/gsapSetup";
+import {
+  enqueuePassportUpdate,
+  enqueueTriggerLog,
+  generateClientId,
+  isTriggerLogAlreadyOnServer,
+  loadSyncQueue,
+  mergeLogsWithQueue,
+  saveSyncQueue,
+  SyncQueueOperation,
+} from "@/lib/offlineSync";
 import {
   isSoundEnabled,
   playCalmBell,
@@ -40,8 +56,10 @@ import {
   RoutineItem,
   TRIGGER_OPTIONS,
   TriggerLogItem,
-} from "@shared/sahachariData";
+} from "@shared/thanalData";
+import { TRPCClientError } from "@trpc/client";
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Bot,
@@ -63,6 +81,7 @@ import {
   Phone,
   PlusSquare,
   Printer,
+  RefreshCw,
   RotateCcw,
   Route as RouteIcon,
   Search,
@@ -153,10 +172,18 @@ export default function CompanionApp() {
   const [reducedMotion, setReducedMotion] = useState(
     () =>
       typeof window !== "undefined" &&
-      localStorage.getItem("sahachari_reduced_motion") === "true"
+      localStorage.getItem(REDUCED_MOTION_STORAGE_KEY) === "true"
   );
-  const [highContrast, setHighContrast] = useState(false);
-  const [largeText, setLargeText] = useState(false);
+  const [highContrast, setHighContrast] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      localStorage.getItem("thanal_high_contrast") === "true"
+  );
+  const [largeText, setLargeText] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      localStorage.getItem("thanal_large_text") === "true"
+  );
   const [autoSpeak, setAutoSpeak] = useState(true);
   const [autoFlow, setAutoFlow] = useState(false);
   const [isOnline, setIsOnline] = useState(() =>
@@ -164,17 +191,11 @@ export default function CompanionApp() {
   );
   const [simulateOffline, setSimulateOffline] = useState(false);
   const effectiveOnline = isOnline && !simulateOffline;
-  const [pendingSyncLogs, setPendingSyncLogs] = useState<TriggerLogItem[]>(
-    () => {
-      if (typeof window === "undefined") return [];
-      try {
-        const raw = localStorage.getItem("thanal_pending_sync_logs");
-        return raw ? (JSON.parse(raw) as TriggerLogItem[]) : [];
-      } catch {
-        return [];
-      }
-    }
+  const [syncQueue, setSyncQueue] = useState<SyncQueueOperation[]>(() =>
+    loadSyncQueue()
   );
+  const [isFlushingSync, setIsFlushingSync] = useState(false);
+  const syncLockRef = useRef(false);
   const [visualMode, setVisualMode] = useState<
     "icons" | "text-voice" | "large-buttons"
   >("icons");
@@ -209,29 +230,59 @@ export default function CompanionApp() {
   const [effectiveness] = useState<1 | 2 | 3>(3);
 
   const utils = trpc.useUtils();
-  const routinesQuery = trpc.routines.list.useQuery(undefined, { retry: 1 });
-  const logsQuery = trpc.care.listLogs.useQuery(undefined, { retry: 1 });
-  const passportQuery = trpc.care.getPassport.useQuery(undefined, { retry: 1 });
-  const archiveQuery = trpc.archive.list.useQuery(undefined, { retry: 1 });
+  const authQuery = trpc.auth.me.useQuery(undefined, {
+    enabled: effectiveOnline,
+    retry: false,
+  });
+  const isAuthenticated = Boolean(authQuery.data);
+
+  const routinesQuery = trpc.routines.list.useQuery(undefined, {
+    enabled: effectiveOnline && isAuthenticated,
+    retry: false,
+  });
+  const logsQuery = trpc.care.listLogs.useQuery(undefined, {
+    enabled: effectiveOnline && isAuthenticated,
+    retry: false,
+  });
+  const passportQuery = trpc.care.getPassport.useQuery(undefined, {
+    enabled: effectiveOnline && isAuthenticated,
+    retry: false,
+  });
+  const archiveQuery = trpc.archive.list.useQuery(undefined, {
+    enabled: effectiveOnline && isAuthenticated,
+    retry: false,
+  });
 
   useEffect(() => {
     if (routinesQuery.data && routinesQuery.data.length > 0) {
-      setRoutines(routinesQuery.data);
-      saveLocalRoutines(routinesQuery.data);
+      // Preserve any local offline-fallback routines that haven't been saved on server
+      const serverSlugs = new Set(routinesQuery.data.map(r => r.slug));
+      const localOnly = routines.filter(
+        r => r.createdBy === "offline-fallback" && !serverSlugs.has(r.slug)
+      );
+      const merged = [...localOnly, ...routinesQuery.data];
+      setRoutines(merged);
+      saveLocalRoutines(merged);
     }
   }, [routinesQuery.data]);
 
   useEffect(() => {
     if (logsQuery.data) {
-      setLogs(logsQuery.data);
-      saveLocalLogs(logsQuery.data);
+      const merged = mergeLogsWithQueue(logsQuery.data, syncQueue);
+      setLogs(merged);
+      saveLocalLogs(merged);
     }
   }, [logsQuery.data]);
 
   useEffect(() => {
     if (passportQuery.data) {
-      setPassport(passportQuery.data);
-      saveLocalPassport(passportQuery.data);
+      const hasPendingPassport = syncQueue.some(
+        q => q.kind === "passport_update" && q.status !== "synced"
+      );
+      if (!hasPendingPassport) {
+        setPassport(passportQuery.data);
+        saveLocalPassport(passportQuery.data);
+      }
     }
   }, [passportQuery.data]);
 
@@ -246,65 +297,149 @@ export default function CompanionApp() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileMenuOpen]);
+
   const addLogMutation = trpc.care.addLog.useMutation({
-    onSuccess: item => {
-      const next = [item, ...logs];
-      setLogs(next);
-      saveLocalLogs(next);
-      setLogNote("");
+    onSuccess: () => {
       utils.care.listLogs.invalidate();
-      toast.success(
-        lang === "ml"
-          ? "വിവരങ്ങൾ കെയർ പാസ്‌പോർട്ടിൽ ചേർത്തു!"
-          : "Logged to Living Care Passport!"
-      );
-    },
-    onError: () => {
-      const offlineItem: TriggerLogItem = {
-        triggerTag: triggerChoice,
-        calmerTag: calmerChoice,
-        effectiveness,
-        context: logContext,
-        loggedBy,
-        note: logNote,
-        createdAt: new Date().toISOString(),
-      };
-      const next = [offlineItem, ...logs];
-      setLogs(next);
-      saveLocalLogs(next);
-      setLogNote("");
-      toast.success("Saved locally (offline mode)");
     },
   });
 
-  // Auto-sync locally queued trigger logs when connectivity returns
-  useEffect(() => {
-    if (!effectiveOnline || pendingSyncLogs.length === 0) return;
-    const queue = [...pendingSyncLogs];
-    setPendingSyncLogs([]);
-    localStorage.removeItem("thanal_pending_sync_logs");
-    Promise.all(
-      queue.map(item =>
-        addLogMutation.mutateAsync({
-          triggerTag: item.triggerTag,
-          calmerTag: item.calmerTag,
-          effectiveness: item.effectiveness,
-          context: item.context,
-          loggedBy: item.loggedBy,
-          note: item.note,
-        })
-      )
-    )
-      .then(() => {
+  const savePassportMutation = trpc.care.savePassport.useMutation({
+    onSuccess: data => {
+      setPassport(data);
+      saveLocalPassport(data);
+      utils.care.getPassport.invalidate();
+    },
+  });
+
+  const flushSyncQueue = async (retryErrored = false) => {
+    if (!effectiveOnline || !isAuthenticated || syncLockRef.current) return;
+    const current = loadSyncQueue();
+    const candidates = current.filter(
+      q =>
+        q.status === "pending" || (retryErrored && q.status === "error")
+    );
+    if (candidates.length === 0) return;
+
+    syncLockRef.current = true;
+    setIsFlushingSync(true);
+    let working = [...current];
+    let syncedCount = 0;
+
+    try {
+      const serverLogs = logsQuery.data ?? [];
+
+      for (const op of candidates) {
+        working = working.map(item =>
+          item.clientId === op.clientId
+            ? {
+                ...item,
+                status: "syncing" as const,
+                attempts: item.attempts + 1,
+                updatedAt: new Date().toISOString(),
+              }
+            : item
+        );
+        setSyncQueue(working);
+        saveSyncQueue(working);
+
+        try {
+          if (op.kind === "trigger_log") {
+            if (!isTriggerLogAlreadyOnServer(op, serverLogs)) {
+              await addLogMutation.mutateAsync({
+                triggerTag: op.payload.triggerTag,
+                calmerTag: op.payload.calmerTag,
+                effectiveness: op.payload.effectiveness,
+                context: op.payload.context,
+                loggedBy: op.payload.loggedBy,
+                note: op.payload.note,
+                clientSyncId: op.clientId.slice(0, 64),
+              });
+            }
+          } else if (op.kind === "passport_update") {
+            await savePassportMutation.mutateAsync(op.payload);
+          }
+
+          syncedCount++;
+          working = working.map(item =>
+            item.clientId === op.clientId
+              ? {
+                  ...item,
+                  status: "synced" as const,
+                  lastError: undefined,
+                  updatedAt: new Date().toISOString(),
+                }
+              : item
+          );
+          setSyncQueue(working);
+          saveSyncQueue(working);
+        } catch (err) {
+          const isAuthErr =
+            err instanceof TRPCClientError &&
+            (err.data?.code === "UNAUTHORIZED" || err.data?.code === "FORBIDDEN");
+          const errMsg = isAuthErr
+            ? lang === "ml"
+              ? "ക്ലൗഡ് സിങ്കിനായി സൈൻ ഇൻ ചെയ്യുക."
+              : "Sign in required to sync to cloud."
+            : err instanceof Error
+              ? err.message
+              : "Sync failed";
+
+          working = working.map(item =>
+            item.clientId === op.clientId
+              ? {
+                  ...item,
+                  status: "error" as const,
+                  lastError: errMsg,
+                  updatedAt: new Date().toISOString(),
+                }
+              : item
+          );
+          setSyncQueue(working);
+          saveSyncQueue(working);
+          if (isAuthErr) break;
+        }
+      }
+
+      if (syncedCount > 0) {
         playRoutineReady();
+        utils.care.listLogs.invalidate();
+        utils.care.getPassport.invalidate();
         toast.success(
           lang === "ml"
-            ? `${queue.length} ഓഫ്‌ലൈൻ കുറിപ്പുകൾ ക്ലൗഡിലേക്ക് സിങ്ക് ചെയ്തു!`
-            : `Synced ${queue.length} offline trigger log(s) to cloud!`
+            ? `${syncedCount} ഓഫ്‌ലൈൻ മാറ്റങ്ങൾ ക്ലൗഡിലേക്ക് സിങ്ക് ചെയ്തു!`
+            : `Synced ${syncedCount} queued change(s) to cloud!`
         );
-      })
-      .catch(() => {});
-  }, [effectiveOnline]);
+      }
+    } finally {
+      syncLockRef.current = false;
+      setIsFlushingSync(false);
+    }
+  };
+
+  // Auto-sync queued offline changes when connectivity + auth return
+  useEffect(() => {
+    if (!effectiveOnline || !isAuthenticated) return;
+    const hasPending = syncQueue.some(q => q.status === "pending");
+    if (hasPending) {
+      void flushSyncQueue(false);
+    }
+  }, [effectiveOnline, isAuthenticated]);
+
+  const discardSyncItem = (clientId: string) => {
+    const next = syncQueue.filter(q => q.clientId !== clientId);
+    setSyncQueue(next);
+    saveSyncQueue(next);
+    toast.info(lang === "ml" ? "സിങ്ക് ക്യൂവിൽ നിന്ന് നീക്കി." : "Discarded from sync queue.");
+  };
 
   const buildOfflineFallbackRoutine = (
     promptText: string,
@@ -312,103 +447,222 @@ export default function CompanionApp() {
   ): RoutineItem => {
     const lower = promptText.toLowerCase();
     const isSportsDay =
-      lower.includes("sports") ||
-      lower.includes("day") ||
-      lower.includes("സ്പോർട്സ്");
+      /sports|athletic|ground|race|whistle|സ്പോർട്സ്/.test(lower);
+    const isHospital =
+      ctx === "hospital" ||
+      /hospital|clinic|doctor|blood|dental|phc|needle|ആശുപത്രി|ഡോക്ടർ|രക്ത/.test(lower);
+    const isTransit =
+      ctx === "transit" ||
+      /metro|bus|boat|train|auto|travel|trip|വാട്ടർ|മെട്രോ|ബസ്|യാത്ര/.test(lower);
+    const isSchool =
+      ctx === "school" || /school|buds|class|teacher|exam|സ്കൂൾ|ബഡ്സ്/.test(lower);
+
+    if (isSportsDay) {
+      return {
+        slug: `offline-${Date.now().toString(36)}`,
+        nameEn: "School Sports Day (Offline Template)",
+        nameMl: "സ്കൂൾ സ്പോർട്സ് ഡേ (ഓഫ്‌ലൈൻ മാതൃക)",
+        context: ctx,
+        createdBy: "offline-fallback",
+        source: "fallback",
+        isFallback: true,
+        createdAt: new Date().toISOString(),
+        steps: [
+          {
+            id: "off-1",
+            titleEn: "Pack water bottle, cap, and ear defenders tonight",
+            titleMl: "വെള്ളക്കുപ്പി, തൊപ്പി, ഹെഡ്ഫോൺ എന്നിവ ബാഗിൽ വെക്കാം",
+            icon: "bag",
+            transitionWarningEn: "Seeing items ready tonight lowers morning stress.",
+            transitionWarningMl: "സാധനങ്ങൾ മുൻകൂട്ടി തയ്യാറാക്കിയാൽ രാവിലെ ടെൻഷൻ കുറയും.",
+          },
+          {
+            id: "off-2",
+            titleEn: "Expect whistles, claps, and announcements",
+            titleMl: "വിസിൽ ശബ്ദവും കൈയടിയും ഉണ്ടാകാം — പേടിക്കേണ്ട",
+            icon: "headphones",
+            transitionWarningEn: "Use ear protection whenever sound feels too loud.",
+            transitionWarningMl: "ശബ്ദം കൂടുമ്പോൾ ഹെഡ്ഫോൺ വെക്കാം.",
+          },
+          {
+            id: "off-3",
+            titleEn: "Rest in a quiet shaded spot with your teacher",
+            titleMl: "ടീച്ചറുടെ കൂടെ തണലുള്ള ശാന്തമായ സ്ഥലത്ത് ഇരിക്കാം",
+            icon: "seat",
+            transitionWarningEn: "Take a 2-minute quiet break whenever needed.",
+            transitionWarningMl: "ആവശ്യമുള്ളപ്പോൾ 2 മിനിറ്റ് ശാന്തമായി ഇരിക്കാം.",
+          },
+          {
+            id: "off-4",
+            titleEn: "Sip water and head home calmly",
+            titleMl: "വെള്ളം കുടിച്ച് സന്തോഷത്തോടെ വീട്ടിലേക്ക് മടങ്ങാം",
+            icon: "water",
+            transitionWarningEn: "You handled a busy day calmly.",
+            transitionWarningMl: "വളരെ നന്നായി ചെയ്തു! ഇനി വീട്ടിൽ വിശ്രമിക്കാം.",
+          },
+        ],
+      };
+    }
+
+    if (isHospital) {
+      return {
+        slug: `offline-${Date.now().toString(36)}`,
+        nameEn: `${promptText.slice(0, 48)} (Offline Template)`,
+        nameMl: "ആശുപത്രി / ക്ലിനിക് സന്ദർശനം (ഓഫ്‌ലൈൻ മാതൃക)",
+        context: "hospital",
+        createdBy: "offline-fallback",
+        source: "fallback",
+        isFallback: true,
+        createdAt: new Date().toISOString(),
+        steps: [
+          {
+            id: "off-h1",
+            titleEn: "Bring health card, water, and a comfort item",
+            titleMl: "ഹെൽത്ത് കാർഡ്, വെള്ളം, ഇഷ്ടമുള്ള ഒരു സാധനം എന്നിവ എടുക്കാം",
+            icon: "hospital",
+            transitionWarningEn: "Show your Calm Card at reception if waiting feels hard.",
+            transitionWarningMl: "കാത്തിരിക്കാൻ ബുദ്ധിമുട്ടാണെങ്കിൽ കാം കാർഡ് കാണിക്കാം.",
+          },
+          {
+            id: "off-h2",
+            titleEn: "Wait in a quieter corner away from the crowd",
+            titleMl: "ആൾക്കൂട്ടത്തിൽ നിന്ന് മാറി ശാന്തമായ മൂലയിൽ ഇരിക്കാം",
+            icon: "seat",
+            transitionWarningEn: "Ask staff to call your name gently.",
+            transitionWarningMl: "സാവധാനം വിളിക്കാൻ ജീവനക്കാരോട് പറയാം.",
+          },
+          {
+            id: "off-h3",
+            titleEn: "One small checkup step at a time",
+            titleMl: "ഡോക്ടറെ കാണുമ്പോൾ ഒരു സമയം ഒരു കാര്യം മാത്രം",
+            icon: "heart",
+            transitionWarningEn: "Ask for a 10-second pause between questions.",
+            transitionWarningMl: "ചോദ്യങ്ങൾക്കിടയിൽ 10 സെക്കൻഡ് സമയം ചോദിക്കാം.",
+          },
+          {
+            id: "off-h4",
+            titleEn: "Sip water and rest calmly after finishing",
+            titleMl: "കഴിഞ്ഞ ഉടൻ വെള്ളം കുടിച്ച് വിശ്രമിക്കാം",
+            icon: "check",
+            transitionWarningEn: "All done — quiet rest next.",
+            transitionWarningMl: "എല്ലാം കഴിഞ്ഞു — ഇനി ശാന്തമായി വിശ്രമിക്കാം.",
+          },
+        ],
+      };
+    }
+
+    if (isTransit) {
+      return {
+        slug: `offline-${Date.now().toString(36)}`,
+        nameEn: `${promptText.slice(0, 48)} (Offline Template)`,
+        nameMl: "യാത്രാ തയ്യാറെടുപ്പ് (ഓഫ്‌ലൈൻ മാതൃക)",
+        context: "transit",
+        createdBy: "offline-fallback",
+        source: "fallback",
+        isFallback: true,
+        createdAt: new Date().toISOString(),
+        steps: [
+          {
+            id: "off-t1",
+            titleEn: "Check water bottle, ticket, and ear cover",
+            titleMl: "വെള്ളക്കുപ്പി, ടിക്കറ്റ്, ചെവി സംരക്ഷണം എന്നിവ പരിശോധിക്കാം",
+            icon: "bag",
+            transitionWarningEn: "In 2 minutes, we will step out calmly.",
+            transitionWarningMl: "2 മിനിറ്റിനുള്ളിൽ ശാന്തമായി പുറപ്പെടാം.",
+          },
+          {
+            id: "off-t2",
+            titleEn: "Wait in a less crowded spot before boarding",
+            titleMl: "തിരക്ക് കുറഞ്ഞ സ്ഥലത്ത് നിന്ന് വാഹനത്തിനായി കാത്തിരിക്കാം",
+            icon: "ticket",
+            transitionWarningEn: "Hold a caregiver's hand or rail when boarding.",
+            transitionWarningMl: "കയറുമ്പോൾ കൈവരി അല്ലെങ്കിൽ കൈ പിടിക്കാം.",
+          },
+          {
+            id: "off-t3",
+            titleEn: "Pick a calm seat and focus on breathing or water",
+            titleMl: "ശാന്തമായ സീറ്റിൽ ഇരുന്നു വെള്ളം കുടിക്കുകയോ പുറത്തേക്ക് നോക്കുകയോ ചെയ്യാം",
+            icon: "ship",
+            transitionWarningEn: "Open Calm Mode anytime if noise rises.",
+            transitionWarningMl: "ശബ്ദം കൂടുമ്പോൾ 'ശാന്തമാകൂ' തുറക്കാം.",
+          },
+          {
+            id: "off-t4",
+            titleEn: "Step off slowly after full stop",
+            titleMl: "വാഹനം നിന്ന ശേഷം മാത്രം പതുക്കെ ഇറങ്ങാം",
+            icon: "check",
+            transitionWarningEn: "Great job arriving safely!",
+            transitionWarningMl: "സുരക്ഷിതമായി എത്തി — വളരെ നന്നായി!",
+          },
+        ],
+      };
+    }
+
     return {
       slug: `offline-${Date.now().toString(36)}`,
-      nameEn: isSportsDay
-        ? "School Sports Day Preparation"
-        : promptText.slice(0, 64),
-      nameMl: isSportsDay
-        ? "സ്കൂൾ സ്പോർട്സ് ഡേ തയ്യാറെടുപ്പ്"
-        : promptText.slice(0, 64),
+      nameEn: `${promptText.slice(0, 48)} (Offline Template)`,
+      nameMl: isSchool
+        ? "സ്കൂൾ ദിനചര്യ (ഓഫ്‌ലൈൻ മാതൃക)"
+        : `${promptText.slice(0, 48)} (ഓഫ്‌ലൈൻ മാതൃക)`,
       context: ctx,
       createdBy: "offline-fallback",
+      source: "fallback",
+      isFallback: true,
       createdAt: new Date().toISOString(),
-      steps: isSportsDay
-        ? [
-            {
-              id: "off-1",
-              titleEn: "Pack water bottle, cap, and ear defenders tonight",
-              titleMl: "വെള്ളക്കുപ്പി, തൊപ്പി, ഹെഡ്ഫോൺ എന്നിവ ബാഗിൽ വെക്കാം",
-              icon: "bag",
-              transitionWarningEn:
-                "Seeing the items ready tonight makes morning calmer.",
-              transitionWarningMl:
-                "സാധനങ്ങൾ മുൻകൂട്ടി തയ്യാറാക്കിയാൽ രാവിലെ ടെൻഷൻ കുറയും.",
-            },
-            {
-              id: "off-2",
-              titleEn: "Expect whistles, claps, and loud announcements",
-              titleMl: "വിസിൽ ശബ്ദവും കൈയടിയും ഉണ്ടാകാം — പേടിക്കേണ്ട",
-              icon: "headphones",
-              transitionWarningEn:
-                "Put on headphones anytime the ground feels too loud.",
-              transitionWarningMl: "ശബ്ദം കൂടുമ്പോൾ ഹെഡ്ഫോൺ വെക്കാം.",
-            },
-            {
-              id: "off-3",
-              titleEn: "Find your quiet shade spot with your teacher",
-              titleMl: "ടീച്ചറുടെ കൂടെ തണലുള്ള ശാന്തമായ സ്ഥലം കണ്ടെത്താം",
-              icon: "seat",
-              transitionWarningEn:
-                "You can take a 2-minute quiet break whenever needed.",
-              transitionWarningMl:
-                "ആവശ്യമുള്ളപ്പോൾ 2 മിനിറ്റ് ശാന്തമായി ഇരിക്കാം.",
-            },
-            {
-              id: "off-4",
-              titleEn: "Sip water and return home calmly",
-              titleMl: "വെള്ളം കുടിച്ച് സന്തോഷത്തോടെ വീട്ടിലേക്ക് മടങ്ങാം",
-              icon: "water",
-              transitionWarningEn:
-                "Well done! You handled a big school day calmly.",
-              transitionWarningMl:
-                "വളരെ നന്നായി ചെയ്തു! ഇനി വീട്ടിൽ വിശ്രമിക്കാം.",
-            },
-          ]
-        : [
-            {
-              id: "off-1",
-              titleEn: "Take one slow breath and check your bag",
-              titleMl: "പതുക്കെ ശ്വാസം എടുത്ത് വേണ്ട സാധനങ്ങൾ നോക്കാം",
-              icon: "bag",
-              transitionWarningEn: "No rush — one calm step at a time.",
-              transitionWarningMl: "ധൃതി വേണ്ട — ഓരോ പടിയായി ചെയ്യാം.",
-            },
-            {
-              id: "off-2",
-              titleEn: `Start gently: ${promptText.slice(0, 48)}`,
-              titleMl: "ആദ്യത്തെ ചെറിയ പടി മാത്രം തുടങ്ങാം",
-              icon: "sparkles",
-              transitionWarningEn: "2-minute visual warning before the next step.",
-              transitionWarningMl: "അടുത്ത പടിക്ക് മുൻപ് 2 മിനിറ്റ് സൂചന.",
-            },
-            {
-              id: "off-3",
-              titleEn: "Sip water or pause in a quiet corner",
-              titleMl: "കുറച്ച് വെള്ളം കുടിച്ച് ശാന്തമായ സ്ഥലത്ത് ഇരിക്കാം",
-              icon: "water",
-              transitionWarningEn: "Tap Calm Mode anytime if noise rises.",
-              transitionWarningMl: "ശബ്ദം കൂടുമ്പോൾ 'ശാന്തമാകൂ' അമർത്താം.",
-            },
-            {
-              id: "off-4",
-              titleEn: "Finish calmly and celebrate",
-              titleMl: "ശാന്തമായി പൂർത്തിയാക്കാം — വളരെ നന്നായി!",
-              icon: "check",
-              transitionWarningEn: "Great job! Time for a short rest.",
-              transitionWarningMl: "വളരെ നന്നായി ചെയ്തു! ഇനി അല്പം വിശ്രമിക്കാം.",
-            },
-          ],
+      steps: [
+        {
+          id: "off-1",
+          titleEn: "Take one slow breath and gather what you need",
+          titleMl: "പതുക്കെ ശ്വാസം എടുത്ത് വേണ്ട സാധനങ്ങൾ എടുക്കാം",
+          icon: "bag",
+          transitionWarningEn: "No rush — one calm step at a time.",
+          transitionWarningMl: "ധൃതി വേണ്ട — ഓരോ പടിയായി ചെയ്യാം.",
+        },
+        {
+          id: "off-2",
+          titleEn: `Start gently: ${promptText.slice(0, 48)}`,
+          titleMl: "ആദ്യത്തെ ചെറിയ പടി മാത്രം തുടങ്ങാം",
+          icon: "sparkles",
+          transitionWarningEn: "2-minute visual warning before the next step.",
+          transitionWarningMl: "അടുത്ത പടിക്ക് മുൻപ് 2 മിനിറ്റ് സൂചന.",
+        },
+        {
+          id: "off-3",
+          titleEn: "Sip water or pause in a quiet corner",
+          titleMl: "കുറച്ച് വെള്ളം കുടിച്ച് ശാന്തമായ സ്ഥലത്ത് ഇരിക്കാം",
+          icon: "water",
+          transitionWarningEn: "Tap Calm Mode anytime if noise rises.",
+          transitionWarningMl: "ശബ്ദം കൂടുമ്പോൾ 'ശാന്തമാകൂ' അമർത്താം.",
+        },
+        {
+          id: "off-4",
+          titleEn: "Finish calmly and take a short rest",
+          titleMl: "ശാന്തമായി പൂർത്തിയാക്കാം — ഇനി വിശ്രമിക്കാം",
+          icon: "check",
+          transitionWarningEn: "Well done! Take a quiet break.",
+          transitionWarningMl: "വളരെ നന്നായി ചെയ്തു! ഇനി അല്പം വിശ്രമിക്കാം.",
+        },
+      ],
     };
   };
 
   const toggleReducedMotion = () => {
     const next = !reducedMotion;
     setReducedMotion(next);
-    localStorage.setItem("sahachari_reduced_motion", String(next));
+    localStorage.setItem(REDUCED_MOTION_STORAGE_KEY, String(next));
+    syncReducedMotionClass(next);
+  };
+
+  const toggleHighContrast = () => {
+    const next = !highContrast;
+    setHighContrast(next);
+    localStorage.setItem("thanal_high_contrast", String(next));
+  };
+
+  const toggleLargeText = () => {
+    const next = !largeText;
+    setLargeText(next);
+    localStorage.setItem("thanal_large_text", String(next));
   };
 
   const toggleLang = () => {
@@ -516,31 +770,69 @@ export default function CompanionApp() {
   });
 
   const generateMutation = trpc.routines.generateAI.useMutation({
-    onSuccess: data => {
+    onSuccess: (data: {
+      routine: RoutineItem;
+      source?: "ai" | "fallback";
+      isFallback?: boolean;
+      fallbackReason?: string | null;
+      disclaimer?: string | null;
+    }) => {
       playRoutineReady();
+      const usedFallback =
+        data.source === "fallback" ||
+        data.isFallback === true ||
+        data.routine.createdBy === "offline-fallback";
+      const enrichedRoutine: RoutineItem = {
+        ...data.routine,
+        source: usedFallback ? "fallback" : "ai",
+        isFallback: usedFallback,
+        fallbackReason: data.fallbackReason ?? null,
+        disclaimer: data.disclaimer ?? null,
+      };
       const updated = [
-        data.routine,
-        ...routines.filter(r => r.slug !== data.routine.slug),
+        enrichedRoutine,
+        ...routines.filter(r => r.slug !== enrichedRoutine.slug),
       ];
       setRoutines(updated);
       saveLocalRoutines(updated);
-      setSelectedSlug(data.routine.slug);
+      setSelectedSlug(enrichedRoutine.slug);
       setStepIdx(0);
       setCompleted(false);
       setAiPrompt("");
       setTab("guide");
       utils.routines.list.invalidate();
-      toast.success(
-        lang === "ml"
-          ? "പുതിയ മലയാളം + English സ്റ്റെപ്പുകൾ തയ്യാറായി!"
-          : "Bilingual sensory-safe routine created!"
-      );
+      if (usedFallback) {
+        toast.warning(
+          lang === "ml"
+            ? "AI ഇപ്പോൾ ലഭ്യമല്ല — സുരക്ഷിതമായ ഓഫ്‌ലൈൻ/ടെംപ്ലേറ്റ് റൂട്ടീൻ തയ്യാറാക്കി."
+            : "AI was unavailable — created a safe local template routine instead."
+        );
+      } else {
+        toast.success(
+          lang === "ml"
+            ? "പുതിയ മലയാളം + English സ്റ്റെപ്പുകൾ തയ്യാറായി!"
+            : "Bilingual sensory-safe routine created!"
+        );
+      }
     },
     onError: () => {
-      toast.error(
+      const trimmed = aiPrompt.trim();
+      if (trimmed) {
+        const offlineRoutine = buildOfflineFallbackRoutine(trimmed, aiContext);
+        const updated = [offlineRoutine, ...routines];
+        setRoutines(updated);
+        saveLocalRoutines(updated);
+        setSelectedSlug(offlineRoutine.slug);
+        setStepIdx(0);
+        setCompleted(false);
+        setAiPrompt("");
+        setTab("guide");
+        playRoutineReady();
+      }
+      toast.warning(
         lang === "ml"
-          ? "ഇപ്പോൾ ഓഫ്‌ലൈൻ ആണ്. ഓഫ്‌ലൈൻ റൂട്ടീൻ തയ്യാറാക്കാം."
-          : "Offline right now — preset routines remain ready to use."
+          ? "AI സേവനം ലഭ്യമല്ല — ഓഫ്‌ലൈൻ ടെംപ്ലേറ്റ് റൂട്ടീൻ തയ്യാറാക്കി."
+          : "AI service unavailable — created an offline template routine instead."
       );
     },
   });
@@ -560,37 +852,91 @@ export default function CompanionApp() {
         lang === "ml" ? "റൂട്ടീൻ നീക്കം ചെയ്തു" : "Custom routine removed"
       );
     },
-  });
-
-  const savePassportMutation = trpc.care.savePassport.useMutation({
-    onSuccess: data => {
-      setPassport(data);
-      saveLocalPassport(data);
-      toast.success(
-        lang === "ml" ? "കെയർ പാസ്‌പോർട്ട് സേവ് ചെയ്തു" : "Care Passport saved"
+    onError: () => {
+      toast.error(
+        lang === "ml"
+          ? "ക്ലൗഡിൽ നിന്ന് റൂട്ടീൻ നീക്കാൻ കഴിഞ്ഞില്ല."
+          : "Could not delete routine from cloud."
       );
     },
-    onError: () => {
-      saveLocalPassport(passport);
-      toast.success("Care Passport saved locally (offline mode)");
-    },
   });
+
+  const handleDeleteRoutine = (r: RoutineItem) => {
+    if (r.createdBy === "preset") return;
+    if (
+      r.createdBy === "offline-fallback" ||
+      !effectiveOnline ||
+      !isAuthenticated
+    ) {
+      const remaining = routines.filter(item => item.slug !== r.slug);
+      setRoutines(remaining);
+      saveLocalRoutines(remaining);
+      if (selectedSlug === r.slug && remaining[0]) {
+        setSelectedSlug(remaining[0].slug);
+        setStepIdx(0);
+        setCompleted(false);
+      }
+      toast.success(
+        lang === "ml" ? "പ്രാദേശിക റൂട്ടീൻ നീക്കി" : "Local routine removed"
+      );
+      return;
+    }
+    deleteRoutineMutation.mutate({ slug: r.slug });
+  };
 
   const saveArchiveMutation = trpc.archive.saveCard.useMutation({
     onSuccess: () => {
       utils.archive.list.invalidate();
       toast.success(
         lang === "ml"
-          ? "A4 കാർഡ് ക്ലൗഡ് ആർക്കൈവിൽ സേവ് ചെയ്തു!"
-          : "Shareable A4 Card saved to Cloud Archive!"
+          ? "A4 കാർഡ് സ്വകാര്യ ക്ലൗഡ് ആർക്കൈവിൽ സേവ് ചെയ്തു!"
+          : "Private A4 Card saved to Cloud Archive!"
       );
     },
-    onError: () => {
+    onError: err => {
+      const isAuthErr =
+        err instanceof TRPCClientError && err.data?.code === "UNAUTHORIZED";
       toast.error(
-        "Cloud archive requires internet. Direct A4 printing works offline."
+        isAuthErr
+          ? lang === "ml"
+            ? "ക്ലൗഡ് ആർക്കൈവിനായി സൈൻ ഇൻ ചെയ്യുക. പ്രിന്റ് ഓഫ്‌ലൈനായി ഉപയോഗിക്കാം."
+            : "Sign in to save to your private Cloud Archive. Direct A4 printing works offline."
+          : lang === "ml"
+            ? "ക്ലൗഡ് ആർക്കൈവിന് ഇന്റർനെറ്റ് ആവശ്യമാണ്. പ്രിന്റ് ഓഫ്‌ലൈനായി പ്രവർത്തിക്കും."
+            : "Cloud archive requires internet. Direct A4 printing works offline."
       );
     },
   });
+
+  const handleSaveArchive = (r: RoutineItem) => {
+    if (!effectiveOnline) {
+      toast.error(
+        lang === "ml"
+          ? "ക്ലൗഡ് ആർക്കൈവിന് ഇന്റർനെറ്റ് ആവശ്യമാണ്. നേരിട്ട് A4 പ്രിന്റ് ഓഫ്‌ലൈനായി ചെയ്യാം."
+          : "Cloud archive requires internet. Direct A4 printing works offline."
+      );
+      return;
+    }
+    if (!isAuthenticated) {
+      toast.error(
+        lang === "ml"
+          ? "സ്വകാര്യ ക്ലൗഡ് ആർക്കൈവിൽ സേവ് ചെയ്യാൻ മുകളിലെ Cloud ബട്ടണിൽ സൈൻ ഇൻ ചെയ്യുക."
+          : "Sign in via the Cloud Sync button to save to your private Cloud Archive."
+      );
+      return;
+    }
+    saveArchiveMutation.mutate({
+      titleEn: r.nameEn,
+      titleMl: r.nameMl,
+      routineSlug: r.slug,
+      steps: r.steps,
+      displayName: passport.displayName,
+      communicationStyleEn: passport.communicationStyleEn,
+      communicationStyleMl: passport.communicationStyleMl,
+      emergencyContact: passport.emergencyContact,
+      includeEmergencyContact: false,
+    });
+  };
 
   const topCalmers = useMemo(() => {
     const counts = new Map<string, number>();
@@ -646,8 +992,13 @@ export default function CompanionApp() {
     e.preventDefault();
     const trimmed = aiPrompt.trim();
     if (!trimmed) return;
-    if (!effectiveOnline) {
+    if (!effectiveOnline || !isAuthenticated) {
       const offlineRoutine = buildOfflineFallbackRoutine(trimmed, aiContext);
+      offlineRoutine.fallbackReason = !effectiveOnline
+        ? "Offline mode — AI generation requires internet."
+        : "Guest / local mode — sign in for Cloud AI generation.";
+      offlineRoutine.disclaimer =
+        "Template guidance for daily routines only; not medical, therapeutic, or crisis advice.";
       const updated = [offlineRoutine, ...routines];
       setRoutines(updated);
       saveLocalRoutines(updated);
@@ -657,46 +1008,207 @@ export default function CompanionApp() {
       setAiPrompt("");
       setTab("guide");
       playRoutineReady();
-      toast.success("Created offline fallback routine!");
+      toast.warning(
+        !effectiveOnline
+          ? lang === "ml"
+            ? "ഓഫ്‌ലൈൻ മോഡ്: AI ലഭ്യമല്ലാത്തതിനാൽ സുരക്ഷിത ടെംപ്ലേറ്റ് റൂട്ടീൻ തയ്യാറാക്കി."
+            : "Offline mode: AI unavailable — created a local template routine."
+          : lang === "ml"
+            ? "ക്ലൗഡ് AI-ക്ക് സൈൻ ഇൻ ആവശ്യമാണ് — പ്രാദേശിക ടെംപ്ലേറ്റ് റൂട്ടീൻ തയ്യാറാക്കി."
+            : "Sign in for Cloud AI — created a local template routine instead."
+      );
       return;
     }
     generateMutation.mutate({ prompt: trimmed, context: aiContext });
   };
 
-  const handleAddTriggerLog = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!effectiveOnline) {
-      const offlineItem: TriggerLogItem = {
-        triggerTag: triggerChoice,
-        calmerTag: calmerChoice,
-        effectiveness,
-        context: logContext,
-        loggedBy,
-        note: logNote,
-        createdAt: new Date().toISOString(),
-      };
-      const nextLogs = [offlineItem, ...logs];
-      setLogs(nextLogs);
-      saveLocalLogs(nextLogs);
-      const nextQueue = [...pendingSyncLogs, offlineItem];
-      setPendingSyncLogs(nextQueue);
-      localStorage.setItem(
-        "thanal_pending_sync_logs",
-        JSON.stringify(nextQueue)
+  const handleSavePassport = () => {
+    saveLocalPassport(passport);
+    if (!effectiveOnline || !isAuthenticated) {
+      const nextQueue = enqueuePassportUpdate(syncQueue, passport, {
+        status: "pending",
+      });
+      setSyncQueue(nextQueue);
+      toast.success(
+        lang === "ml"
+          ? "കെയർ പാസ്‌പോർട്ട് ഫോണിൽ സേവ് ചെയ്തു — ഓൺലൈൻ ആകുമ്പോൾ സിങ്ക് ആകും."
+          : "Care Passport saved locally — queued for cloud sync when online & signed in."
       );
-      setLogNote("");
-      toast.success("Saved offline — will auto-sync when online!");
       return;
     }
-    addLogMutation.mutate({
+
+    const queued = enqueuePassportUpdate(syncQueue, passport, {
+      status: "syncing",
+    });
+    setSyncQueue(queued);
+    const opId = queued[0]?.clientId;
+
+    savePassportMutation.mutate(
+      {
+        displayName: passport.displayName,
+        preferredLanguage: passport.preferredLanguage,
+        communicationStyleEn: passport.communicationStyleEn,
+        communicationStyleMl: passport.communicationStyleMl,
+        emergencyContact: passport.emergencyContact,
+      },
+      {
+        onSuccess: () => {
+          const doneQueue = loadSyncQueue().map(q =>
+            q.clientId === opId
+              ? { ...q, status: "synced" as const, lastError: undefined, updatedAt: new Date().toISOString() }
+              : q
+          );
+          setSyncQueue(doneQueue);
+          saveSyncQueue(doneQueue);
+          toast.success(
+            lang === "ml" ? "കെയർ പാസ്‌പോർട്ട് സേവ് ചെയ്തു" : "Care Passport saved to cloud!"
+          );
+        },
+        onError: err => {
+          const errMsg =
+            err instanceof TRPCClientError && err.data?.code === "UNAUTHORIZED"
+              ? "Sign in required to sync to cloud."
+              : err instanceof Error
+                ? err.message
+                : "Could not sync passport";
+          const errQueue = loadSyncQueue().map(q =>
+            q.clientId === opId
+              ? { ...q, status: "error" as const, lastError: errMsg, attempts: q.attempts + 1, updatedAt: new Date().toISOString() }
+              : q
+          );
+          setSyncQueue(errQueue);
+          saveSyncQueue(errQueue);
+          toast.warning(
+            lang === "ml"
+              ? "ഫോണിൽ സേവ് ചെയ്തു, ക്ലൗഡ് സിങ്ക് പരാജയപ്പെട്ടു (Retry അമർത്താം)."
+              : "Saved locally; cloud sync failed — retry from Sync Status."
+          );
+        },
+      }
+    );
+  };
+
+  const handleAddTriggerLog = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clientId = generateClientId("log");
+    const createdAt = new Date().toISOString();
+    const localItem: TriggerLogItem = {
+      clientId,
       triggerTag: triggerChoice,
       calmerTag: calmerChoice,
       effectiveness,
       context: logContext,
-      loggedBy,
-      note: logNote,
+      loggedBy: loggedBy.trim() || "Caregiver",
+      note: logNote.trim(),
+      createdAt,
+    };
+
+    if (!effectiveOnline || !isAuthenticated) {
+      const { queue: nextQueue, deduplicated } = enqueueTriggerLog(syncQueue, {
+        clientId,
+        triggerTag: localItem.triggerTag,
+        calmerTag: localItem.calmerTag,
+        effectiveness: localItem.effectiveness,
+        context: localItem.context,
+        loggedBy: localItem.loggedBy,
+        note: localItem.note,
+        createdAt,
+        status: "pending",
+      });
+      if (!deduplicated) {
+        const nextLogs = [localItem, ...logs];
+        setLogs(nextLogs);
+        saveLocalLogs(nextLogs);
+      }
+      setSyncQueue(nextQueue);
+      setLogNote("");
+      toast.success(
+        lang === "ml"
+          ? "ഫോണിൽ സേവ് ചെയ്തു — ഓൺലൈനിൽ സൈൻ ഇൻ ആകുമ്പോൾ സിങ്ക് ആകും!"
+          : "Saved locally — queued to sync when online & signed in."
+      );
+      return;
+    }
+
+    const { queue: syncingQueue, deduplicated } = enqueueTriggerLog(syncQueue, {
+      clientId,
+      triggerTag: localItem.triggerTag,
+      calmerTag: localItem.calmerTag,
+      effectiveness: localItem.effectiveness,
+      context: localItem.context,
+      loggedBy: localItem.loggedBy,
+      note: localItem.note,
+      createdAt,
+      status: "syncing",
     });
+    if (deduplicated) return;
+    setSyncQueue(syncingQueue);
+    const optimisticLogs = [localItem, ...logs];
+    setLogs(optimisticLogs);
+    saveLocalLogs(optimisticLogs);
+    setLogNote("");
+
+    addLogMutation.mutate(
+      {
+        triggerTag: localItem.triggerTag,
+        calmerTag: localItem.calmerTag,
+        effectiveness: localItem.effectiveness,
+        context: localItem.context,
+        loggedBy: localItem.loggedBy,
+        note: localItem.note,
+        clientSyncId: clientId.slice(0, 64),
+      },
+      {
+        onSuccess: savedItem => {
+          const replaced = optimisticLogs.map(l =>
+            l.clientId === clientId ? savedItem : l
+          );
+          setLogs(replaced);
+          saveLocalLogs(replaced);
+          const doneQueue = loadSyncQueue().map(q =>
+            q.clientId === clientId
+              ? { ...q, status: "synced" as const, lastError: undefined, updatedAt: new Date().toISOString() }
+              : q
+          );
+          setSyncQueue(doneQueue);
+          saveSyncQueue(doneQueue);
+          toast.success(
+            lang === "ml"
+              ? "വിവരങ്ങൾ കെയർ പാസ്‌പോർട്ടിൽ ചേർത്തു!"
+              : "Logged to Living Care Passport!"
+          );
+        },
+        onError: err => {
+          const errMsg =
+            err instanceof TRPCClientError && err.data?.code === "UNAUTHORIZED"
+              ? "Sign in required to sync to cloud."
+              : err instanceof Error
+                ? err.message
+                : "Network error";
+          const errQueue = loadSyncQueue().map(q =>
+            q.clientId === clientId
+              ? { ...q, status: "error" as const, lastError: errMsg, attempts: q.attempts + 1, updatedAt: new Date().toISOString() }
+              : q
+          );
+          setSyncQueue(errQueue);
+          saveSyncQueue(errQueue);
+          toast.warning(
+            lang === "ml"
+              ? "ഫോണിൽ സേവ് ചെയ്തു, ക്ലൗഡ് സിങ്ക് പരാജയപ്പെട്ടു (Retry ചെയ്യാം)."
+              : "Saved locally; cloud sync failed — retry from Sync Status."
+          );
+        },
+      }
+    );
   };
+
+  const syncSummary = useMemo(() => {
+    const pending = syncQueue.filter(q => q.status === "pending").length;
+    const syncing = syncQueue.filter(q => q.status === "syncing").length;
+    const error = syncQueue.filter(q => q.status === "error").length;
+    const synced = syncQueue.filter(q => q.status === "synced").length;
+    return { pending, syncing, error, synced };
+  }, [syncQueue]);
 
   const navItems: {
     id: AppTab;
@@ -826,21 +1338,21 @@ export default function CompanionApp() {
               type="button"
               onClick={() => setMobileMenuOpen(false)}
               aria-label="Close navigation"
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-[#525B58] dark:text-[#9BA5A1] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
+              className="min-w-11 min-h-11 rounded-lg flex items-center justify-center text-[#4A5350] dark:text-[#9BA5A1] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           ) : (
             <button
               type="button"
               onClick={() => setSidebarCollapsed(c => !c)}
               aria-label="Toggle sidebar"
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-[#525B58] dark:text-[#9BA5A1] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
+              className="min-w-11 min-h-11 rounded-lg flex items-center justify-center text-[#4A5350] dark:text-[#9BA5A1] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
             >
               {sidebarCollapsed ? (
-                <PanelLeftOpen className="w-4 h-4" />
+                <PanelLeftOpen className="w-4 h-4" aria-hidden="true" />
               ) : (
-                <PanelLeftClose className="w-4 h-4" />
+                <PanelLeftClose className="w-4 h-4" aria-hidden="true" />
               )}
             </button>
           )}
@@ -854,7 +1366,7 @@ export default function CompanionApp() {
             setNewChatTrigger(n => n + 1);
             selectTab("chat");
           }}
-          className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-[#181C1B] dark:text-[#E6EAE8] text-sm font-medium hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321] transition-colors"
+          className="w-full min-h-11 flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-[#181C1B] dark:text-[#E6EAE8] text-sm font-medium hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321] transition-colors"
         >
           <span className="flex items-center gap-2 min-w-0">
             <PlusSquare className="w-4 h-4 text-[#005F55] dark:text-[#7CD6C8] shrink-0" />
@@ -882,10 +1394,12 @@ export default function CompanionApp() {
                 type="button"
                 onClick={() => selectTab(item.id)}
                 title={item.labelEn}
-                className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium text-left transition-colors ${
+                aria-label={lang === "ml" ? item.labelMl : item.labelEn}
+                aria-current={active ? "page" : undefined}
+                className={`min-h-11 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-medium text-left transition-colors ${
                   active
                     ? "bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4]"
-                    : "text-[#525B58] dark:text-[#9BA5A1] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321] hover:text-[#181C1B] dark:hover:text-[#E6EAE8]"
+                    : "text-[#4A5350] dark:text-[#9BA5A1] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321] hover:text-[#181C1B] dark:hover:text-[#E6EAE8]"
                 }`}
               >
                 <Icon className="w-[18px] h-[18px] shrink-0" />
@@ -908,7 +1422,8 @@ export default function CompanionApp() {
               setCalmOpen(true);
               setMobileMenuOpen(false);
             }}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] text-sm font-medium hover:opacity-90 transition-opacity"
+            aria-label={lang === "ml" ? "1-ടാപ്പ് ശാന്തത (C)" : "1-Tap Calm Mode"}
+            className="w-full min-h-11 flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] text-sm font-medium hover:opacity-90 transition-opacity"
           >
             <HeartHandshake className="w-4 h-4 shrink-0" />
             {(!sidebarCollapsed || isMobile) && (
@@ -925,9 +1440,10 @@ export default function CompanionApp() {
         <button
           type="button"
           onClick={() => toggleTheme?.()}
-          className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#525B58] dark:text-[#9BA5A1] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321] hover:text-[#181C1B] dark:hover:text-[#E6EAE8] transition-colors text-left"
+          aria-label={theme === "dark" ? "Light appearance" : "Dark appearance"}
+          className="min-h-11 flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#4A5350] dark:text-[#9BA5A1] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321] hover:text-[#181C1B] dark:hover:text-[#E6EAE8] transition-colors text-left"
         >
-          <Contrast className="w-4 h-4 shrink-0" />
+          <Contrast className="w-4 h-4 shrink-0" aria-hidden="true" />
           {(!sidebarCollapsed || isMobile) && (
             <span>
               {theme === "dark" ? "Light appearance" : "Dark appearance"}
@@ -938,30 +1454,32 @@ export default function CompanionApp() {
         <button
           type="button"
           onClick={() => selectTab("help")}
-          className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors text-left ${
+          aria-label="Help & support"
+          className={`min-h-11 flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors text-left ${
             tab === "help"
               ? "bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4]"
-              : "text-[#525B58] dark:text-[#9BA5A1] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321] hover:text-[#181C1B] dark:hover:text-[#E6EAE8]"
+              : "text-[#4A5350] dark:text-[#9BA5A1] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321] hover:text-[#181C1B] dark:hover:text-[#E6EAE8]"
           }`}
         >
-          <HelpCircle className="w-4 h-4 shrink-0" />
+          <HelpCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
           {(!sidebarCollapsed || isMobile) && <span>Help &amp; support</span>}
         </button>
 
         <button
           type="button"
           onClick={() => selectTab("settings")}
-          className={`flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors text-left ${
+          aria-label="Settings"
+          className={`min-h-11 flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors text-left ${
             tab === "settings"
               ? "bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4]"
-              : "text-[#525B58] dark:text-[#9BA5A1] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321] hover:text-[#181C1B] dark:hover:text-[#E6EAE8]"
+              : "text-[#4A5350] dark:text-[#9BA5A1] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321] hover:text-[#181C1B] dark:hover:text-[#E6EAE8]"
           }`}
         >
-          <SettingsIcon className="w-4 h-4 shrink-0" />
+          <SettingsIcon className="w-4 h-4 shrink-0" aria-hidden="true" />
           {(!sidebarCollapsed || isMobile) && <span>Settings</span>}
         </button>
 
-        {/* User Profile Row */}
+        {/* User Profile Row + Sync Status */}
         <div className="flex items-center gap-2.5 pt-2.5 mt-1 border-t border-[#E2E6E4] dark:border-[#2C3331]">
           <div className="w-8 h-8 rounded-full bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4] flex items-center justify-center text-xs font-semibold shrink-0">
             {initials}
@@ -971,16 +1489,40 @@ export default function CompanionApp() {
               <span className="text-xs font-semibold text-[#181C1B] dark:text-[#E6EAE8] truncate">
                 {passport.displayName || "Thanal Workspace"}
               </span>
-              <span className="text-[11px] text-[#525B58] dark:text-[#9BA5A1] flex items-center gap-1 truncate">
-                {effectiveOnline ? (
+              <span
+                role="status"
+                aria-live="polite"
+                className="text-[11px] text-[#4A5350] dark:text-[#9BA5A1] flex items-center gap-1 truncate"
+              >
+                {!effectiveOnline ? (
                   <>
-                    <Wifi className="w-3 h-3 text-[#005F55] dark:text-[#7CD6C8]" />
-                    <span>Online · Synced</span>
+                    <WifiOff className="w-3 h-3 text-[#BA1A1A]" aria-hidden="true" />
+                    <span>
+                      Offline
+                      {syncSummary.pending > 0 ? ` · ${syncSummary.pending} queued` : ""}
+                    </span>
+                  </>
+                ) : isFlushingSync || syncSummary.syncing > 0 ? (
+                  <>
+                    <Loader2 className="w-3 h-3 animate-spin text-[#005F55]" aria-hidden="true" />
+                    <span>Syncing...</span>
+                  </>
+                ) : syncSummary.error > 0 ? (
+                  <>
+                    <AlertTriangle className="w-3 h-3 text-[#BA1A1A]" aria-hidden="true" />
+                    <span>{syncSummary.error} sync error(s)</span>
+                  </>
+                ) : syncSummary.pending > 0 ? (
+                  <>
+                    <CloudUpload className="w-3 h-3 text-amber-700" aria-hidden="true" />
+                    <span>{syncSummary.pending} pending sync</span>
                   </>
                 ) : (
                   <>
-                    <WifiOff className="w-3 h-3 text-[#BA1A1A]" />
-                    <span>Offline Mode</span>
+                    <Wifi className="w-3 h-3 text-[#005F55] dark:text-[#7CD6C8]" aria-hidden="true" />
+                    <span>
+                      {isAuthenticated ? "Online · Cloud Synced" : "Online · Local Mode"}
+                    </span>
                   </>
                 )}
               </span>
@@ -1005,8 +1547,8 @@ export default function CompanionApp() {
       a: "Yes. Open Print & Kerala Map or Care Circle from the sidebar to generate clean ₹5 A4 printable checklists and privacy-protected PIN QR Care Passports.",
     },
     {
-      q: "Does THANAL work offline on the Kochi Water Metro or in BUDS schools?",
-      a: "Yes. Saved routines, 1-Tap Calm Mode, Care Passport details, and local trigger logs all work offline and automatically sync to the cloud when connectivity returns.",
+      q: "Which features work offline on the Kochi Water Metro or in BUDS schools?",
+      a: "Preset and cached routines, 1-Tap Calm Mode, direct A4 printing, local Care Passport edits, and queued trigger logs all work offline. Queued local changes sync to the cloud automatically once you are online and signed in. AI routine generation, Sarvam voice transcription, Cloud Archive, and live QR Passport sharing require an internet connection.",
     },
   ].filter(
     item =>
@@ -1018,8 +1560,8 @@ export default function CompanionApp() {
   return (
     <div
       className={`min-h-screen flex bg-white dark:bg-[#111413] text-[#181C1B] dark:text-[#E6EAE8] ${
-        largeText ? "text-[17px]" : ""
-      } ${highContrast ? "contrast-125" : ""}`}
+        largeText ? "thanal-large-text text-[17px]" : ""
+      } ${highContrast ? "thanal-high-contrast contrast-125" : ""}`}
     >
       {/* Desktop Left Sidebar */}
       <aside
@@ -1052,14 +1594,14 @@ export default function CompanionApp() {
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open menu"
-              className="md:hidden w-9 h-9 rounded-lg flex items-center justify-center text-[#181C1B] dark:text-[#E6EAE8] hover:bg-[#F6F8F7] dark:hover:bg-[#171B1A]"
+              className="md:hidden min-w-11 min-h-11 rounded-lg flex items-center justify-center text-[#181C1B] dark:text-[#E6EAE8] hover:bg-[#F6F8F7] dark:hover:bg-[#171B1A]"
             >
-              <Menu className="w-5 h-5" />
+              <Menu className="w-5 h-5" aria-hidden="true" />
             </button>
             <span className="text-sm sm:text-base font-semibold text-[#181C1B] dark:text-[#E6EAE8] truncate">
               {lang === "ml" ? pageMeta[tab].titleMl : pageMeta[tab].titleEn}
             </span>
-            <span className="hidden sm:inline-flex px-2 py-0.5 rounded bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] text-xs font-medium text-[#525B58] dark:text-[#9BA5A1]">
+            <span className="hidden sm:inline-flex px-2 py-0.5 rounded bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] text-xs font-medium text-[#4A5350] dark:text-[#9BA5A1]">
               {pageMeta[tab].badge}
             </span>
           </div>
@@ -1068,7 +1610,8 @@ export default function CompanionApp() {
             <button
               type="button"
               onClick={toggleLang}
-              className="px-2.5 py-1.5 rounded-lg bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] text-xs font-medium text-[#181C1B] dark:text-[#E6EAE8] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
+              aria-label={lang === "ml" ? "Switch to English" : "മലയാളത്തിലേക്ക് മാറുക"}
+              className="min-h-11 px-3 py-1.5 rounded-lg bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] text-xs font-medium text-[#181C1B] dark:text-[#E6EAE8] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
             >
               {lang === "ml" ? "English" : "മലയാളം"}
             </button>
@@ -1076,9 +1619,9 @@ export default function CompanionApp() {
             {tab === "guide" && activeRoutine && (
               <Link
                 href={`/print/${activeRoutine.slug}`}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] text-xs font-medium text-[#181C1B] dark:text-[#E6EAE8] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
+                className="hidden sm:inline-flex items-center gap-1.5 min-h-11 px-3 py-1.5 rounded-lg bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] text-xs font-medium text-[#181C1B] dark:text-[#E6EAE8] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
               >
-                <Printer className="w-3.5 h-3.5" />
+                <Printer className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Print A4</span>
               </Link>
             )}
@@ -1097,6 +1640,7 @@ export default function CompanionApp() {
             initialBotId={chatInitialBot}
             newChatTrigger={newChatTrigger}
             autoPlayVoice={autoPlayVoice}
+            offline={!effectiveOnline}
             onOpenCalmMode={() => setCalmOpen(true)}
           />
         )}
@@ -1107,29 +1651,68 @@ export default function CompanionApp() {
         {tab === "guide" && activeRoutine && (
           <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 sm:py-8">
             <div className="max-w-3xl mx-auto flex flex-col gap-6">
+              {/* Honest Fallback & Non-Clinical Disclaimer Banner */}
+              {(activeRoutine.isFallback ||
+                activeRoutine.source === "fallback" ||
+                activeRoutine.createdBy === "offline-fallback" ||
+                activeRoutine.source === "ai" ||
+                activeRoutine.createdBy === "ai-caregiver") && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className={`p-3.5 rounded-xl border text-xs leading-relaxed flex items-start gap-2.5 ${
+                    activeRoutine.isFallback ||
+                    activeRoutine.source === "fallback" ||
+                    activeRoutine.createdBy === "offline-fallback"
+                      ? "bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-100"
+                      : "bg-[#E3F2EF] dark:bg-[#0B4D45] border-[#005F55]/25 text-[#003D36] dark:text-[#BCECE4]"
+                  }`}
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="space-y-1">
+                    {(activeRoutine.isFallback ||
+                      activeRoutine.source === "fallback" ||
+                      activeRoutine.createdBy === "offline-fallback") && (
+                      <p className="font-semibold">
+                        {lang === "ml"
+                          ? "ഓഫ്‌ലൈൻ / ടെംപ്ലേറ്റ് റൂട്ടീൻ: AI ലഭ്യമല്ലാത്തതിനാൽ സുരക്ഷിത മാതൃക ഉപയോഗിച്ചു."
+                          : "Fallback Template Active: AI was unavailable, so Thanal created a safe template routine. Review and adjust steps as needed."}
+                        {activeRoutine.fallbackReason ? ` (${activeRoutine.fallbackReason})` : ""}
+                      </p>
+                    )}
+                    <p>
+                      {activeRoutine.disclaimer ||
+                        (lang === "ml"
+                          ? "ദൈനംദിന സഹായം മാത്രം — ഇത് വൈദ്യസഹായമോ അടിയന്തര ചികിത്സയോ അല്ല. അടിയന്തര സാഹചര്യത്തിൽ 112 അല്ലെങ്കിൽ DISHA 1056 വിളിക്കുക."
+                          : "For daily routine support only — not medical, clinical, or crisis guidance. In an emergency, call 112 or DISHA 1056.")}
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {/* Heading + Routine Switcher */}
               <div className="flex flex-col gap-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#181C1B] dark:text-[#E6EAE8]">
+                    <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-[#181C1B] dark:text-[#E6EAE8] leading-relaxed">
                       {lang === "ml"
                         ? activeRoutine.nameMl
                         : activeRoutine.nameEn}
                     </h1>
-                    <p className="text-sm text-[#525B58] dark:text-[#9BA5A1]">
+                    <p className="text-sm text-[#4A5350] dark:text-[#9BA5A1] leading-relaxed">
                       {lang === "ml"
                         ? activeRoutine.nameEn
                         : activeRoutine.nameMl}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setAutoSpeak(a => !a)}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                      className={`min-h-11 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                         autoSpeak
                           ? "bg-[#E3F2EF] dark:bg-[#0B4D45] border-[#005F55]/30 text-[#003D36] dark:text-[#BCECE4]"
-                          : "bg-[#F6F8F7] dark:bg-[#171B1A] border-[#E2E6E4] dark:border-[#2C3331] text-[#525B58] dark:text-[#9BA5A1]"
+                          : "bg-[#F6F8F7] dark:bg-[#171B1A] border-[#E2E6E4] dark:border-[#2C3331] text-[#4A5350] dark:text-[#9BA5A1]"
                       }`}
                     >
                       {autoSpeak ? "Auto-Voice: On" : "Auto-Voice: Off"}
@@ -1137,10 +1720,10 @@ export default function CompanionApp() {
                     <button
                       type="button"
                       onClick={() => setAutoFlow(f => !f)}
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                      className={`min-h-11 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                         autoFlow
                           ? "bg-[#005F55] dark:bg-[#7CD6C8] border-transparent text-white dark:text-[#00332D]"
-                          : "bg-[#F6F8F7] dark:bg-[#171B1A] border-[#E2E6E4] dark:border-[#2C3331] text-[#525B58] dark:text-[#9BA5A1]"
+                          : "bg-[#F6F8F7] dark:bg-[#171B1A] border-[#E2E6E4] dark:border-[#2C3331] text-[#4A5350] dark:text-[#9BA5A1]"
                       }`}
                     >
                       {autoFlow ? "Auto-Advance: On" : "Auto-Advance"}
@@ -1158,7 +1741,7 @@ export default function CompanionApp() {
                             : "Narrator switched to Calm Man (Brian)"
                         );
                       }}
-                      className="px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-[#F6F8F7] dark:bg-[#171B1A] border-[#E2E6E4] dark:border-[#2C3331] text-[#181C1B] dark:text-[#E6EAE8] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
+                      className="min-h-11 px-3 py-1.5 rounded-lg text-xs font-medium border bg-[#F6F8F7] dark:bg-[#171B1A] border-[#E2E6E4] dark:border-[#2C3331] text-[#181C1B] dark:text-[#E6EAE8] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
                     >
                       {narratorVoice === "woman"
                         ? "Voice: Calm Woman"
@@ -1179,10 +1762,10 @@ export default function CompanionApp() {
                         setCompleted(false);
                         playTapChime();
                       }}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                      className={`min-h-11 px-3.5 py-2 rounded-lg text-xs font-medium transition-colors text-left leading-relaxed ${
                         r.slug === activeRoutine.slug
                           ? "bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4]"
-                          : "bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] text-[#525B58] dark:text-[#9BA5A1] hover:text-[#181C1B] dark:hover:text-[#E6EAE8]"
+                          : "bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] text-[#4A5350] dark:text-[#9BA5A1] hover:text-[#181C1B] dark:hover:text-[#E6EAE8]"
                       }`}
                     >
                       {lang === "ml" ? r.nameMl : r.nameEn}
@@ -1275,7 +1858,7 @@ export default function CompanionApp() {
                               : `Now · Step ${stepIdx + 1}`}
                           </span>
                           <h2
-                            className={`font-semibold text-[#181C1B] dark:text-[#E6EAE8] mt-0.5 ${
+                            className={`font-semibold text-[#181C1B] dark:text-[#E6EAE8] mt-0.5 leading-relaxed ${
                               visualMode === "large-buttons"
                                 ? "text-2xl"
                                 : "text-xl"
@@ -1285,7 +1868,7 @@ export default function CompanionApp() {
                               ? currentStep.titleMl
                               : currentStep.titleEn}
                           </h2>
-                          <p className="text-sm text-[#525B58] dark:text-[#9BA5A1] mt-1">
+                          <p className="text-sm text-[#4A5350] dark:text-[#9BA5A1] mt-1 leading-relaxed">
                             {lang === "ml"
                               ? currentStep.titleEn
                               : currentStep.titleMl}
@@ -1294,7 +1877,7 @@ export default function CompanionApp() {
                       </div>
 
                       {/* Gentle Transition Cue */}
-                      <div className="p-3.5 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-sm text-[#525B58] dark:text-[#9BA5A1]">
+                      <div className="p-3.5 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-sm text-[#4A5350] dark:text-[#9BA5A1] leading-relaxed">
                         <span className="font-medium text-[#181C1B] dark:text-[#E6EAE8]">
                           {lang === "ml" ? "സൂചന: " : "Gentle cue: "}
                         </span>
@@ -1305,11 +1888,11 @@ export default function CompanionApp() {
 
                       {/* First -> Then Preview */}
                       {activeRoutine.steps[stepIdx + 1] && (
-                        <div className="flex items-center gap-2 text-xs text-[#525B58] dark:text-[#9BA5A1]">
-                          <span className="px-2 py-0.5 rounded bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4] font-medium">
+                        <div className="flex items-center gap-2 text-xs text-[#4A5350] dark:text-[#9BA5A1] leading-relaxed">
+                          <span className="px-2 py-0.5 rounded bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4] font-medium shrink-0">
                             {lang === "ml" ? "അടുത്തത്" : "Next"}
                           </span>
-                          <span className="truncate">
+                          <span>
                             {lang === "ml"
                               ? activeRoutine.steps[stepIdx + 1].titleMl
                               : activeRoutine.steps[stepIdx + 1].titleEn}
@@ -1319,7 +1902,7 @@ export default function CompanionApp() {
 
                       {/* Action Row matching Stitch Transition Guide */}
                       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             disabled={stepIdx === 0}
@@ -1327,9 +1910,9 @@ export default function CompanionApp() {
                               setStepIdx(i => Math.max(0, i - 1));
                               setCompleted(false);
                             }}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-sm font-medium disabled:opacity-40"
+                            className="min-h-11 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-sm font-medium disabled:opacity-40"
                           >
-                            <ArrowLeft className="w-4 h-4" />
+                            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
                             <span>Back</span>
                           </button>
 
@@ -1343,20 +1926,21 @@ export default function CompanionApp() {
                                 lang
                               )
                             }
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-sm font-medium hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
+                            className="min-h-11 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-sm font-medium hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
                           >
-                            <Volume2 className="w-4 h-4 text-[#005F55] dark:text-[#7CD6C8]" />
+                            <Volume2 className="w-4 h-4 text-[#005F55] dark:text-[#7CD6C8]" aria-hidden="true" />
                             <span>{lang === "ml" ? "കേൾക്കാം" : "Speak"}</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => openBotInChat("neela")}
-                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-sm font-medium hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
+                            className="min-h-11 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-sm font-medium hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
                           >
                             <img
                               src="/assets/stitch/neela.png"
-                              alt="Neela"
+                              alt=""
+                              aria-hidden="true"
                               className="w-4 h-4 rounded-full object-cover"
                             />
                             <span>Ask Neela</span>
@@ -1366,7 +1950,7 @@ export default function CompanionApp() {
                         <button
                           type="button"
                           onClick={handleNextStep}
-                          className={`inline-flex items-center gap-2 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] font-medium hover:opacity-90 transition-opacity ${
+                          className={`min-h-11 inline-flex items-center gap-2 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] font-medium hover:opacity-90 transition-opacity ${
                             visualMode === "large-buttons"
                               ? "px-6 py-3 text-base"
                               : "px-4 py-2 text-sm"
@@ -1420,11 +2004,11 @@ export default function CompanionApp() {
                         >
                           {idx + 1}
                         </span>
-                        <span className="text-sm font-medium text-[#181C1B] dark:text-[#E6EAE8] truncate">
+                        <span className="text-sm font-medium text-[#181C1B] dark:text-[#E6EAE8] leading-relaxed">
                           {lang === "ml" ? s.titleMl : s.titleEn}
                         </span>
                       </div>
-                      <span className="text-xs text-[#525B58] dark:text-[#9BA5A1] shrink-0">
+                      <span className="text-xs text-[#4A5350] dark:text-[#9BA5A1] shrink-0">
                         {isDone ? "Done" : isCurrent ? "Active" : "Up next"}
                       </span>
                     </button>
@@ -1442,7 +2026,7 @@ export default function CompanionApp() {
                         prev === "story" ? "none" : "story"
                       )
                     }
-                    className={`px-3.5 py-2 rounded-lg text-xs font-medium border transition-colors ${
+                    className={`min-h-11 px-3.5 py-2 rounded-lg text-xs font-medium border transition-colors ${
                       guideSubTool === "story"
                         ? "bg-[#E3F2EF] dark:bg-[#0B4D45] border-[#005F55]/30 text-[#003D36] dark:text-[#BCECE4]"
                         : "bg-[#F6F8F7] dark:bg-[#171B1A] border-[#E2E6E4] dark:border-[#2C3331] text-[#181C1B] dark:text-[#E6EAE8]"
@@ -1457,7 +2041,7 @@ export default function CompanionApp() {
                         prev === "vision" ? "none" : "vision"
                       )
                     }
-                    className={`px-3.5 py-2 rounded-lg text-xs font-medium border transition-colors ${
+                    className={`min-h-11 px-3.5 py-2 rounded-lg text-xs font-medium border transition-colors ${
                       guideSubTool === "vision"
                         ? "bg-[#E3F2EF] dark:bg-[#0B4D45] border-[#005F55]/30 text-[#003D36] dark:text-[#BCECE4]"
                         : "bg-[#F6F8F7] dark:bg-[#171B1A] border-[#E2E6E4] dark:border-[#2C3331] text-[#181C1B] dark:text-[#E6EAE8]"
@@ -1494,6 +2078,7 @@ export default function CompanionApp() {
             <ThanalBots
               lang={lang}
               mode="studio"
+              offline={!effectiveOnline}
               onOpenInChat={openBotInChat}
               onOpenCalmMode={() => setCalmOpen(true)}
             />
@@ -1523,13 +2108,29 @@ export default function CompanionApp() {
                 onSubmit={handleGenerateRoutine}
                 className="p-5 sm:p-6 rounded-xl bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] flex flex-col gap-4"
               >
+                {(!effectiveOnline || !isAuthenticated) && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-xs text-amber-950 dark:text-amber-100 leading-relaxed"
+                  >
+                    {!effectiveOnline
+                      ? lang === "ml"
+                        ? "ഓഫ്‌ലൈൻ മോഡ്: ഇന്റർനെറ്റ് ഇല്ലാത്തതിനാൽ പ്രാദേശിക ടെംപ്ലേറ്റ് റൂട്ടീൻ മാത്രമേ നിർമ്മിക്കാൻ കഴിയൂ."
+                        : "Offline mode: AI generation and Sarvam voice transcription require internet. Submitting builds a local fallback template routine."
+                      : lang === "ml"
+                        ? "AI റൂട്ടീൻ ജനറേഷനായി മുകളിലെ Cloud ബട്ടണിൽ സൈൻ ഇൻ ചെയ്യുക — അല്ലെങ്കിൽ ഇപ്പോൾ തന്നെ പ്രാദേശിക ടെംപ്ലേറ്റ് ഉണ്ടാക്കാം."
+                        : "Cloud AI generation requires sign-in (via Cloud Sync in the header). Without signing in, submitting creates a local template routine."}
+                  </div>
+                )}
+
                 {/* Context Selector */}
                 <div className="flex flex-wrap items-center gap-1.5">
                   {(
                     [
                       { id: "transit", label: "Transit / Travel" },
                       { id: "school", label: "School / BUDS" },
-                      { id: "clinic", label: "Hospital / Clinic" },
+                      { id: "hospital", label: "Hospital / Clinic" },
                       { id: "home", label: "Home / Daily" },
                     ] as { id: RoutineContext; label: string }[]
                   ).map(c => (
@@ -1537,10 +2138,10 @@ export default function CompanionApp() {
                       key={c.id}
                       type="button"
                       onClick={() => setAiContext(c.id)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                      className={`min-h-11 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
                         aiContext === c.id
                           ? "bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4]"
-                          : "bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-[#525B58] dark:text-[#9BA5A1]"
+                          : "bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-[#4A5350] dark:text-[#9BA5A1]"
                       }`}
                     >
                       {c.label}
@@ -1560,13 +2161,14 @@ export default function CompanionApp() {
                       <p className="text-xs font-semibold text-[#181C1B] dark:text-[#E6EAE8]">
                         Speak with Kutti · Sarvam AI
                       </p>
-                      <p className="text-[11px] text-[#525B58] dark:text-[#9BA5A1]">
+                      <p className="text-[11px] text-[#4A5350] dark:text-[#9BA5A1]">
                         Malayalam → Manglish or English automatically
                       </p>
                     </div>
                   </div>
                   <VoiceDictationButton
                     lang={lang}
+                    offline={!effectiveOnline}
                     onTranscript={text =>
                       setAiPrompt(prev => (prev ? `${prev} ${text}` : text))
                     }
@@ -1574,18 +2176,25 @@ export default function CompanionApp() {
                 </div>
 
                 {/* Prompt Input */}
-                <textarea
-                  rows={4}
-                  value={aiPrompt}
-                  onChange={e => setAiPrompt(e.target.value)}
-                  placeholder={
-                    lang === "ml"
-                      ? 'ഉദാഹരണം: "Naale schoolil sports day undu. Prepare cheyyanam."'
-                      : 'Example: "Naale schoolil sports day undu. Prepare cheyyanam." or "Dental checkup tomorrow morning"'
-                  }
-                  className="w-full rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] p-3.5 text-sm text-[#181C1B] dark:text-[#E6EAE8] placeholder:text-[#525B58] dark:placeholder:text-[#9BA5A1] focus:outline-none focus:border-[#005F55] dark:focus:border-[#7CD6C8]"
-                  required
-                />
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-medium text-[#4A5350] dark:text-[#9BA5A1]">
+                    {lang === "ml"
+                      ? "നിങ്ങളുടെ സാഹചര്യം വിവരിക്കുക"
+                      : "Describe the upcoming transition or task"}
+                  </span>
+                  <textarea
+                    rows={4}
+                    value={aiPrompt}
+                    onChange={e => setAiPrompt(e.target.value)}
+                    placeholder={
+                      lang === "ml"
+                        ? 'ഉദാഹരണം: "Naale schoolil sports day undu. Prepare cheyyanam."'
+                        : 'Example: "Naale schoolil sports day undu. Prepare cheyyanam." or "Dental checkup tomorrow morning"'
+                    }
+                    className="w-full rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] p-3.5 text-sm text-[#181C1B] dark:text-[#E6EAE8] placeholder:text-[#525B58] dark:placeholder:text-[#9BA5A1] focus:border-[#005F55] dark:focus:border-[#7CD6C8]"
+                    required
+                  />
+                </label>
 
                 {/* Quick Example Chips */}
                 <div className="flex flex-wrap gap-1.5">
@@ -1598,18 +2207,21 @@ export default function CompanionApp() {
                       key={example}
                       type="button"
                       onClick={() => setAiPrompt(example)}
-                      className="text-xs px-2.5 py-1 rounded-md bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-[#525B58] dark:text-[#9BA5A1] hover:text-[#181C1B] dark:hover:text-[#E6EAE8]"
+                      className="min-h-11 text-xs px-3 py-1.5 rounded-md bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-[#4A5350] dark:text-[#9BA5A1] hover:text-[#181C1B] dark:hover:text-[#E6EAE8] text-left"
                     >
                       {example}
                     </button>
                   ))}
                 </div>
 
-                <div className="flex items-center justify-end pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <p className="text-[11px] text-[#4A5350] dark:text-[#9BA5A1]">
+                    Daily routine helper only — not medical or crisis guidance.
+                  </p>
                   <button
                     type="submit"
                     disabled={generateMutation.isPending || !aiPrompt.trim()}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] text-sm font-medium hover:opacity-90 disabled:opacity-40"
+                    className="min-h-11 inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] text-sm font-medium hover:opacity-90 disabled:opacity-40"
                   >
                     {generateMutation.isPending ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -1648,31 +2260,33 @@ export default function CompanionApp() {
                         }}
                         className="text-left min-w-0 flex-1"
                       >
-                        <p className="text-sm font-medium text-[#181C1B] dark:text-[#E6EAE8] truncate">
+                        <p className="text-sm font-medium text-[#181C1B] dark:text-[#E6EAE8] leading-relaxed">
                           {lang === "ml" ? r.nameMl : r.nameEn}
                         </p>
-                        <p className="text-xs text-[#525B58] dark:text-[#9BA5A1]">
+                        <p className="text-xs text-[#4A5350] dark:text-[#9BA5A1]">
                           {r.steps.length} steps · {r.context}
+                          {(r.isFallback || r.source === "fallback" || r.createdBy === "offline-fallback") &&
+                            " · Template fallback"}
                         </p>
                       </button>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <Link
                           href={`/print/${r.slug}`}
-                          className="p-2 rounded-lg text-[#525B58] dark:text-[#9BA5A1] hover:bg-[#F6F8F7] dark:hover:bg-[#171B1A]"
+                          aria-label={`Print A4 card for ${r.nameEn}`}
+                          className="min-w-11 min-h-11 inline-flex items-center justify-center rounded-lg text-[#4A5350] dark:text-[#9BA5A1] hover:bg-[#F6F8F7] dark:hover:bg-[#171B1A]"
                           title="Print A4 card"
                         >
-                          <Printer className="w-4 h-4" />
+                          <Printer className="w-4 h-4" aria-hidden="true" />
                         </Link>
                         {r.createdBy !== "preset" && (
                           <button
                             type="button"
-                            onClick={() =>
-                              deleteRoutineMutation.mutate({ slug: r.slug })
-                            }
-                            className="p-2 rounded-lg text-[#525B58] hover:text-[#BA1A1A] hover:bg-[#F6F8F7] dark:hover:bg-[#171B1A]"
+                            onClick={() => handleDeleteRoutine(r)}
+                            aria-label={`Delete routine ${r.nameEn}`}
+                            className="min-w-11 min-h-11 inline-flex items-center justify-center rounded-lg text-[#4A5350] dark:text-[#9BA5A1] hover:text-[#BA1A1A] hover:bg-[#F6F8F7] dark:hover:bg-[#171B1A]"
                             title="Delete routine"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
                           </button>
                         )}
                       </div>
@@ -1709,12 +2323,112 @@ export default function CompanionApp() {
                     navigator.clipboard?.writeText(handoffMessage);
                     toast.success("Care Handoff note copied!");
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] text-sm font-medium"
+                  className="min-h-11 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] text-sm font-medium"
                 >
-                  <Copy className="w-4 h-4" />
+                  <Copy className="w-4 h-4" aria-hidden="true" />
                   <span>Copy WhatsApp Handoff</span>
                 </button>
               </div>
+
+              {/* Offline Sync Queue & Status Panel */}
+              {syncQueue.length > 0 && (
+                <section
+                  aria-live="polite"
+                  className="p-4 rounded-xl bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] flex flex-col gap-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
+                      <span className="font-semibold text-[#181C1B] dark:text-[#E6EAE8]">
+                        {lang === "ml" ? "ക്ലൗഡ് സിങ്ക് നില" : "Cloud Sync Status"}
+                      </span>
+                      {syncSummary.pending > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900">
+                          {syncSummary.pending} pending
+                        </span>
+                      )}
+                      {syncSummary.syncing > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-blue-100 text-blue-900">
+                          {syncSummary.syncing} syncing
+                        </span>
+                      )}
+                      {syncSummary.error > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-900">
+                          {syncSummary.error} error
+                        </span>
+                      )}
+                      {syncSummary.synced > 0 && (
+                        <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900">
+                          {syncSummary.synced} synced
+                        </span>
+                      )}
+                    </div>
+                    {(syncSummary.pending > 0 || syncSummary.error > 0) && (
+                      <button
+                        type="button"
+                        disabled={!effectiveOnline || !isAuthenticated || isFlushingSync}
+                        onClick={() => void flushSyncQueue(true)}
+                        className="min-h-11 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] text-xs font-medium disabled:opacity-45"
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 ${isFlushingSync ? "animate-spin" : ""}`}
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {!effectiveOnline
+                            ? "Offline (auto-syncs on reconnect)"
+                            : !isAuthenticated
+                              ? "Sign in to sync"
+                              : "Sync / Retry All"}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+
+                  {syncQueue.some(q => q.status !== "synced") && (
+                    <div className="space-y-2">
+                      {syncQueue
+                        .filter(q => q.status !== "synced")
+                        .map(op => (
+                          <div
+                            key={op.clientId}
+                            className="p-2.5 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] flex flex-wrap items-center justify-between gap-2 text-xs"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="font-medium text-[#181C1B] dark:text-[#E6EAE8] truncate">
+                                {op.kind === "trigger_log"
+                                  ? `Log: ${op.payload.triggerTag} → ${op.payload.calmerTag}`
+                                  : `Care Passport update (${op.payload.displayName})`}
+                              </p>
+                              <p className="text-[11px] text-[#4A5350] dark:text-[#9BA5A1]">
+                                Status: {op.status}
+                                {op.lastError ? ` · ${op.lastError}` : ""}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {op.status === "error" && (
+                                <button
+                                  type="button"
+                                  disabled={!effectiveOnline || !isAuthenticated || isFlushingSync}
+                                  onClick={() => void flushSyncQueue(true)}
+                                  className="min-h-11 px-3 rounded-lg bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4] font-medium disabled:opacity-45"
+                                >
+                                  Retry
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => discardSyncItem(op.clientId)}
+                                className="min-h-11 px-3 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 font-medium hover:bg-rose-100"
+                              >
+                                Discard
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                </section>
+              )}
 
               {/* Observation-based Trigger Intelligence Banner */}
               {triggerInsight && (
@@ -1748,8 +2462,8 @@ export default function CompanionApp() {
                       <button
                         type="button"
                         disabled={savePassportMutation.isPending}
-                        onClick={() => savePassportMutation.mutate(passport)}
-                        className="px-3 py-1.5 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] text-xs font-medium"
+                        onClick={handleSavePassport}
+                        className="min-h-11 px-4 py-1.5 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] text-xs font-medium"
                       >
                         {savePassportMutation.isPending ? "Saving..." : "Save"}
                       </button>
@@ -1866,40 +2580,55 @@ export default function CompanionApp() {
                       </label>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
-                      <select
-                        value={logContext}
-                        onChange={e =>
-                          setLogContext(e.target.value as RoutineContext)
-                        }
-                        className="rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] px-3 py-2 text-sm"
-                      >
-                        <option value="school">School / BUDS</option>
-                        <option value="transit">Transit</option>
-                        <option value="clinic">Clinic</option>
-                        <option value="home">Home</option>
-                      </select>
-                      <input
-                        type="text"
-                        value={loggedBy}
-                        onChange={e => setLoggedBy(e.target.value)}
-                        placeholder="Logged by (e.g. Mother)"
-                        className="rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] px-3 py-2 text-sm"
-                      />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <label className="flex flex-col gap-1">
+                        <span className="text-xs font-medium text-[#4A5350] dark:text-[#9BA5A1]">
+                          Context
+                        </span>
+                        <select
+                          value={logContext}
+                          onChange={e =>
+                            setLogContext(e.target.value as RoutineContext)
+                          }
+                          className="min-h-11 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] px-3 py-2 text-sm"
+                        >
+                          <option value="school">School / BUDS</option>
+                          <option value="transit">Transit</option>
+                          <option value="hospital">Hospital / Clinic</option>
+                          <option value="home">Home</option>
+                        </select>
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="text-xs font-medium text-[#4A5350] dark:text-[#9BA5A1]">
+                          Logged by
+                        </span>
+                        <input
+                          type="text"
+                          value={loggedBy}
+                          onChange={e => setLoggedBy(e.target.value)}
+                          placeholder="Logged by (e.g. Mother)"
+                          className="min-h-11 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] px-3 py-2 text-sm"
+                        />
+                      </label>
                     </div>
 
-                    <input
-                      type="text"
-                      value={logNote}
-                      onChange={e => setLogNote(e.target.value)}
-                      placeholder="Short caregiver note (optional)..."
-                      className="rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] px-3 py-2 text-sm"
-                    />
+                    <label className="flex flex-col gap-1">
+                      <span className="text-xs font-medium text-[#4A5350] dark:text-[#9BA5A1]">
+                        Short caregiver note (optional)
+                      </span>
+                      <input
+                        type="text"
+                        value={logNote}
+                        onChange={e => setLogNote(e.target.value)}
+                        placeholder="Short caregiver note (optional)..."
+                        className="min-h-11 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] px-3 py-2 text-sm"
+                      />
+                    </label>
 
                     <button
                       type="submit"
                       disabled={addLogMutation.isPending}
-                      className="self-start px-4 py-2 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] text-sm font-medium"
+                      className="min-h-11 self-start px-4 py-2 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] text-sm font-medium"
                     >
                       {addLogMutation.isPending
                         ? "Saving..."
@@ -1941,6 +2670,8 @@ export default function CompanionApp() {
                       passport={passport}
                       topTriggers={topTriggers}
                       topCalmers={topCalmers}
+                      offline={!effectiveOnline}
+                      isAuthenticated={isAuthenticated}
                     />
                   </div>
                   <div className="rounded-xl border border-[#E2E6E4] dark:border-[#2C3331] bg-[#F6F8F7] dark:bg-[#171B1A] p-4">
@@ -2019,28 +2750,18 @@ export default function CompanionApp() {
                       <button
                         type="button"
                         disabled={saveArchiveMutation.isPending}
-                        onClick={() =>
-                          saveArchiveMutation.mutate({
-                            titleEn: r.nameEn,
-                            titleMl: r.nameMl,
-                            routineSlug: r.slug,
-                            steps: r.steps,
-                            displayName: passport.displayName,
-                            communicationStyleEn: passport.communicationStyleEn,
-                            communicationStyleMl: passport.communicationStyleMl,
-                            emergencyContact: passport.emergencyContact,
-                          })
-                        }
-                        title="Save to Cloud Archive"
-                        className="p-2 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-[#005F55] dark:text-[#7CD6C8]"
+                        onClick={() => handleSaveArchive(r)}
+                        aria-label={`Save ${r.nameEn} to private Cloud Archive`}
+                        title="Save to Private Cloud Archive"
+                        className="min-w-11 min-h-11 inline-flex items-center justify-center rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] text-[#005F55] dark:text-[#7CD6C8]"
                       >
-                        <CloudUpload className="w-4 h-4" />
+                        <CloudUpload className="w-4 h-4" aria-hidden="true" />
                       </button>
                       <Link
                         href={`/print/${r.slug}`}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] text-xs font-medium"
+                        className="min-h-11 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] text-xs font-medium"
                       >
-                        <Printer className="w-3.5 h-3.5" />
+                        <Printer className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Print A4</span>
                       </Link>
                     </div>
@@ -2048,24 +2769,36 @@ export default function CompanionApp() {
                 ))}
               </div>
 
-              {archiveQuery.data && archiveQuery.data.length > 0 && (
+              {isAuthenticated && archiveQuery.data && archiveQuery.data.length > 0 && (
                 <div className="rounded-xl border border-[#E2E6E4] dark:border-[#2C3331] p-4 flex flex-col gap-2">
                   <h2 className="text-sm font-semibold">
-                    Cloud-Archived Printable Cards
+                    Private Cloud-Archived Printable Cards
                   </h2>
+                  <p className="text-xs text-[#4A5350] dark:text-[#9BA5A1]">
+                    Stored privately under your account with short-lived signed links (5 min expiry).
+                  </p>
                   <div className="flex flex-wrap gap-2">
-                    {archiveQuery.data.slice(0, 6).map(card => (
-                      <a
-                        key={card.id}
-                        href={card.publicUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] text-xs font-medium text-[#005F55] dark:text-[#7CD6C8] hover:underline"
-                      >
-                        <span>{card.titleEn}</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    ))}
+                    {archiveQuery.data.slice(0, 6).map(card =>
+                      card.signedUrl ? (
+                        <a
+                          key={card.id}
+                          href={card.signedUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="min-h-11 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] text-xs font-medium text-[#005F55] dark:text-[#7CD6C8] hover:underline"
+                        >
+                          <span>{card.titleEn}</span>
+                          <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                        </a>
+                      ) : (
+                        <span
+                          key={card.id}
+                          className="min-h-11 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] text-xs font-medium text-[#4A5350] dark:text-[#9BA5A1]"
+                        >
+                          {card.titleEn} (link unavailable)
+                        </span>
+                      )
+                    )}
                   </div>
                 </div>
               )}
@@ -2113,21 +2846,25 @@ export default function CompanionApp() {
 
                   <div className="p-4 flex items-center justify-between gap-4 flex-wrap">
                     <div>
-                      <span className="block text-sm font-medium">
+                      <label
+                        htmlFor="visual-routine-mode"
+                        className="block text-sm font-medium"
+                      >
                         Adaptive Visual Routine Mode
-                      </span>
-                      <span className="block text-xs text-[#525B58] dark:text-[#9BA5A1]">
+                      </label>
+                      <span className="block text-xs text-[#4A5350] dark:text-[#9BA5A1]">
                         Choose how Transition Guide steps are presented.
                       </span>
                     </div>
                     <select
+                      id="visual-routine-mode"
                       value={visualMode}
                       onChange={e =>
                         setVisualMode(
                           e.target.value as "icons" | "text-voice" | "large-buttons"
                         )
                       }
-                      className="rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] px-3 py-1.5 text-xs"
+                      className="min-h-11 rounded-lg bg-white dark:bg-[#111413] border border-[#E2E6E4] dark:border-[#2C3331] px-3 py-1.5 text-xs"
                     >
                       <option value="icons">Pictures &amp; Icons</option>
                       <option value="text-voice">Text &amp; Voice Only</option>
@@ -2135,54 +2872,54 @@ export default function CompanionApp() {
                     </select>
                   </div>
 
-                  <label className="p-4 flex items-center justify-between gap-4 cursor-pointer">
+                  <label className="p-4 flex items-center justify-between gap-4 cursor-pointer min-h-11">
                     <div>
                       <span className="block text-sm font-medium">
                         Reduce motion
                       </span>
-                      <span className="block text-xs text-[#525B58] dark:text-[#9BA5A1]">
-                        Keep transitions minimal across chats and Transition Guide.
+                      <span className="block text-xs text-[#4A5350] dark:text-[#9BA5A1]">
+                        Keep transitions minimal across chats, Calm Mode, and Transition Guide.
                       </span>
                     </div>
                     <input
                       type="checkbox"
                       checked={reducedMotion}
                       onChange={toggleReducedMotion}
-                      className="w-4 h-4 accent-[#005F55]"
+                      className="w-5 h-5 accent-[#005F55]"
                     />
                   </label>
 
-                  <label className="p-4 flex items-center justify-between gap-4 cursor-pointer">
+                  <label className="p-4 flex items-center justify-between gap-4 cursor-pointer min-h-11">
                     <div>
                       <span className="block text-sm font-medium">
                         Large text
                       </span>
-                      <span className="block text-xs text-[#525B58] dark:text-[#9BA5A1]">
+                      <span className="block text-xs text-[#4A5350] dark:text-[#9BA5A1]">
                         Increase body font size for easier reading.
                       </span>
                     </div>
                     <input
                       type="checkbox"
                       checked={largeText}
-                      onChange={() => setLargeText(v => !v)}
-                      className="w-4 h-4 accent-[#005F55]"
+                      onChange={toggleLargeText}
+                      className="w-5 h-5 accent-[#005F55]"
                     />
                   </label>
 
-                  <label className="p-4 flex items-center justify-between gap-4 cursor-pointer">
+                  <label className="p-4 flex items-center justify-between gap-4 cursor-pointer min-h-11">
                     <div>
                       <span className="block text-sm font-medium">
                         High contrast
                       </span>
-                      <span className="block text-xs text-[#525B58] dark:text-[#9BA5A1]">
+                      <span className="block text-xs text-[#4A5350] dark:text-[#9BA5A1]">
                         Boost visual contrast for bright outdoor glare.
                       </span>
                     </div>
                     <input
                       type="checkbox"
                       checked={highContrast}
-                      onChange={() => setHighContrast(v => !v)}
-                      className="w-4 h-4 accent-[#005F55]"
+                      onChange={toggleHighContrast}
+                      className="w-5 h-5 accent-[#005F55]"
                     />
                   </label>
                 </div>
@@ -2291,20 +3028,20 @@ export default function CompanionApp() {
                     />
                   </label>
 
-                  <label className="p-4 flex items-center justify-between gap-4 cursor-pointer">
+                  <label className="p-4 flex items-center justify-between gap-4 cursor-pointer min-h-11">
                     <div>
                       <span className="block text-sm font-medium">
                         Offline Demo Mode (simulate no internet)
                       </span>
-                      <span className="block text-xs text-[#525B58] dark:text-[#9BA5A1]">
-                        Test offline routines, Calm Mode, and local log queueing + auto-sync.
+                      <span className="block text-xs text-[#4A5350] dark:text-[#9BA5A1]">
+                        Test offline preset routines, Calm Mode, fallback templates, and queued local log sync.
                       </span>
                     </div>
                     <input
                       type="checkbox"
                       checked={simulateOffline}
                       onChange={() => setSimulateOffline(v => !v)}
-                      className="w-4 h-4 accent-[#005F55]"
+                      className="w-5 h-5 accent-[#005F55]"
                     />
                   </label>
                 </div>
@@ -2331,13 +3068,17 @@ export default function CompanionApp() {
                 </div>
 
                 <div className="relative flex items-center">
-                  <Search className="w-4 h-4 text-[#525B58] dark:text-[#9BA5A1] absolute left-3.5 pointer-events-none" />
+                  <Search className="w-4 h-4 text-[#4A5350] dark:text-[#9BA5A1] absolute left-3.5 pointer-events-none" aria-hidden="true" />
+                  <label htmlFor="help-search-input" className="sr-only">
+                    Search guides, companions, or shortcuts
+                  </label>
                   <input
+                    id="help-search-input"
                     type="search"
                     value={helpSearch}
                     onChange={e => setHelpSearch(e.target.value)}
                     placeholder="Search guides, companions, or shortcuts..."
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] text-sm focus:outline-none focus:border-[#005F55] dark:focus:border-[#7CD6C8]"
+                    className="w-full min-h-11 pl-10 pr-4 py-2.5 rounded-xl bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] text-sm focus:border-[#005F55] dark:focus:border-[#7CD6C8]"
                   />
                 </div>
               </div>

@@ -1,4 +1,4 @@
-import { RoutineStep } from "@shared/sahachariData";
+import { RoutineStep } from "@shared/thanalData";
 import {
   Armchair,
   Backpack,

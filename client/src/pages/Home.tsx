@@ -3,10 +3,15 @@ import { CalmModeOverlay } from "@/components/CalmModeOverlay";
 import { StepIcon } from "@/components/StepIcon";
 import { ThanalBots } from "@/components/ThanalBots";
 import { ThanalFooter } from "@/components/ThanalFooter";
-import { gsap, prefersReducedMotion, useGSAP } from "@/lib/gsapSetup";
+import {
+  gsap,
+  prefersReducedMotion,
+  REDUCED_MOTION_EVENT,
+  useGSAP,
+} from "@/lib/gsapSetup";
 import { playTapChime } from "@/lib/sensoryFeedback";
 import { loadPreferredLang, savePreferredLang, speakText } from "@/lib/speech";
-import { Language, PRESET_ROUTINES } from "@shared/sahachariData";
+import { Language, PRESET_ROUTINES } from "@shared/thanalData";
 import {
   ArrowRight,
   Check,
@@ -25,10 +30,9 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Link } from "wouter";
 
-const HERO_SKY_IMAGE =
-  "/assets/thanal-hero-cover.gif";
-const THANAL_LOGO =
-  "/manus-storage/public/async-images/VRku7a1Rkq5Wn1Y9YT2Pe8/image-3.webp";
+const HERO_SKY_IMAGE = "/assets/thanal-hero-cover.gif";
+const HERO_MEADOW_POSTER = "/assets/thanal-hero-meadow.jpg";
+const THANAL_LOGO = "/assets/stitch/logo.png";
 
 const ACCORDION_ITEMS = [
   {
@@ -36,9 +40,9 @@ const ACCORDION_ITEMS = [
     titleEn: "Start in a safe space — zero login, zero overload",
     titleMl: "ലോഗിൻ ഇല്ലാതെ, ഉടൻ ശാന്തമായി തുടങ്ങാം",
     bodyEn:
-      "Open Thanal on any ₹6,000 Android phone. One calm card at a time, gentle 2-minute transition warnings, and zero ticking timers or red alerts.",
+      "Open Thanal on any ₹6,000 Android phone. Preset routines, 1-Tap Calm Mode, and local logs work offline—one calm card at a time with gentle 2-minute transition warnings.",
     bodyMl:
-      "ഏത് സാധാരണ ആൻഡ്രോയിഡ് ഫോണിലും ഇന്റർനെറ്റ് ഇല്ലാതെയും പ്രവർത്തിക്കും. ഒരു സമയം ഒരു പടി മാത്രം.",
+      "ഏത് സാധാരണ ആൻഡ്രോയിഡ് ഫോണിലും തുടങ്ങാം. പ്രധാന റൂട്ടീനുകളും ശാന്തത മോഡും പ്രാദേശിക കുറിപ്പുകളും ഓഫ്‌ലൈനിലും പ്രവർത്തിക്കും. ഒരു സമയം ഒരു പടി മാത്രം.",
   },
   {
     id: "voice",
@@ -83,9 +87,16 @@ export default function Home() {
   const [openAccordion, setOpenAccordion] = useState("safe");
   const [calmOpen, setCalmOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(() => prefersReducedMotion());
   const rootRef = useRef<HTMLDivElement>(null);
   const kineticWordRef = useRef<HTMLSpanElement>(null);
   const headerGlassRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const sync = () => setReducedMotion(prefersReducedMotion());
+    window.addEventListener(REDUCED_MOTION_EVENT, sync);
+    return () => window.removeEventListener(REDUCED_MOTION_EVENT, sync);
+  }, []);
 
   // Scroll-reactive crystal-clear water-glass caustic sheen (zero background text distortion)
   useEffect(() => {
@@ -116,7 +127,7 @@ export default function Home() {
 
   useGSAP(
     () => {
-      if (prefersReducedMotion()) return;
+      if (reducedMotion || prefersReducedMotion()) return;
 
       // 1. Scroll progress bar along top edge
       gsap.to(".scroll-progress-bar", {
@@ -136,7 +147,7 @@ export default function Home() {
         opacity: 0,
         duration: 0.8,
         stagger: 0.09,
-        ease: "sahachariCalm",
+        ease: "thanalCalm",
         clearProps: "transform,opacity",
       });
 
@@ -196,7 +207,7 @@ export default function Home() {
           y: 28,
           opacity: 0,
           duration: 0.75,
-          ease: "sahachariCalm",
+          ease: "thanalCalm",
           clearProps: "transform,opacity",
           scrollTrigger: {
             trigger: section,
@@ -214,7 +225,7 @@ export default function Home() {
         opacity: 0,
         duration: 0.82,
         stagger: 0.1,
-        ease: "sahachariCalm",
+        ease: "thanalCalm",
         clearProps: "transform,opacity",
         scrollTrigger: {
           trigger: ".bento-grid",
@@ -266,7 +277,7 @@ export default function Home() {
         opacity: 0,
         duration: 0.68,
         stagger: 0.1,
-        ease: "sahachariCalm",
+        ease: "thanalCalm",
         clearProps: "transform,opacity",
         scrollTrigger: {
           trigger: "#crew",
@@ -275,7 +286,7 @@ export default function Home() {
         },
       });
     },
-    { scope: rootRef, dependencies: [lang], revertOnUpdate: true }
+    { scope: rootRef, dependencies: [lang, reducedMotion], revertOnUpdate: true }
   );
 
   const toggleLang = () => {
@@ -314,7 +325,7 @@ export default function Home() {
 
           {!scrolled && (
             <>
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-black">
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-700">
             <a href="#crew" className="whitespace-nowrap hover:text-[#0F172A] transition-colors">
               {lang === "ml" ? "സഹായികൾ" : "Calm Crew"}
             </a>
@@ -337,7 +348,8 @@ export default function Home() {
                 playTapChime();
                 toggleLang();
               }}
-              className="h-9 px-2.5 sm:px-3 rounded-full bg-white/80 backdrop-blur-md border border-slate-200/80 text-xs font-semibold text-black flex items-center gap-1 hover:bg-slate-100 transition-colors"
+              aria-label={lang === "ml" ? "Switch to English" : "മലയാളത്തിലേക്ക് മാറുക"}
+              className="min-h-11 px-3 sm:px-3.5 rounded-full bg-white/85 backdrop-blur-md border border-slate-200/80 text-xs font-semibold text-[#0F172A] flex items-center gap-1 hover:bg-slate-100 transition-colors"
             >
               <Languages className="w-3.5 h-3.5 text-[#2563EB]" />
               <span className="sm:hidden">{lang === "ml" ? "EN" : "മല"}</span>
@@ -346,7 +358,7 @@ export default function Home() {
             <Link
               href="/app"
               onClick={() => playTapChime()}
-              className="h-9 px-3 sm:px-4 rounded-full bg-[#111111] text-white font-semibold text-xs sm:text-sm inline-flex items-center gap-1.5 hover:bg-[#262626] transition-all shadow-sm whitespace-nowrap"
+              className="min-h-11 px-3.5 sm:px-4 rounded-full bg-[#111111] text-white font-semibold text-xs sm:text-sm inline-flex items-center gap-1.5 hover:bg-[#262626] transition-all shadow-sm whitespace-nowrap"
             >
               <span>{lang === "ml" ? "തുടങ്ങാം" : "Get Started"}</span>
             </Link>
@@ -356,38 +368,50 @@ export default function Home() {
         </div>
       </header>
 
-      {/* HERO SECTION — Pure White Top + Kinetic GSAP Headline + Frosted Glass Pills + Seedance 2.5 Meadow */}
-      {/* HERO SECTION — Full-Bleed Edge-to-Edge Cover Using ONLY the Attached Kerala Meadow Image */}
+      {/* HERO SECTION — Full-Bleed Meadow Backdrop + Animated Cover + Top Sky Scrim */}
       <section className="relative w-full min-h-screen flex flex-col justify-between overflow-hidden m-0 p-0 bg-[#6BA9E8]">
-        {/* Full-Bleed Edge-to-Edge Background Image (Zero Margin, Zero Space, Mobile Responsive) */}
+        {/* Full-Bleed Edge-to-Edge Background Image (Immediate Poster + Animated GIF when motion allowed) */}
         <div className="hero-meadow-wrap absolute inset-0 w-full h-full pointer-events-none">
           <img
-            src={HERO_SKY_IMAGE}
-            alt="Sunlit Kerala backwaters, lone shade tree, and serene pastel clouds"
+            src={HERO_MEADOW_POSTER}
+            alt={
+              reducedMotion
+                ? "Sunlit Kerala backwaters, lone shade tree, and serene pastel clouds"
+                : ""
+            }
+            aria-hidden={!reducedMotion}
             className="hero-meadow-parallax w-full h-full object-cover object-center scale-[1.06]"
           />
+          {!reducedMotion && (
+            <img
+              src={HERO_SKY_IMAGE}
+              alt="Sunlit Kerala backwaters, lone shade tree, and serene pastel clouds"
+              className="hero-meadow-parallax absolute inset-0 w-full h-full object-cover object-center scale-[1.06]"
+            />
+          )}
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-[72%] bg-gradient-to-b from-white/80 via-white/35 to-transparent" />
         </div>
 
-        {/* Top Hero Content sitting cleanly in the pure-white upper sky */}
+        {/* Top Hero Content sitting cleanly in the upper sky */}
         <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 pt-24 sm:pt-28 text-center">
           {/* Frosted Pill Trust Badge */}
-          <div className="hero-stagger thanal-glass inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold text-black mb-6">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+          <div className="hero-stagger thanal-glass inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold text-[#0F172A] mb-6">
+            <span className={`w-2 h-2 rounded-full bg-emerald-500 ${reducedMotion ? "" : "animate-pulse"}`} />
             <span>
               {lang === "ml"
                 ? "കേരളത്തിലെ 293 ബഡ്സ് സ്കൂളുകൾക്കും കുടുംബങ്ങൾക്കും · RPwD Act 2016"
-                : "Built for Kerala Families & 293 BUDS Schools · Malayalam-First · Offline"}
+                : "Built for Kerala Families & 293 BUDS Schools · Malayalam-First · Offline Core"}
             </span>
           </div>
 
           {/* Dynamic GSAP TextPlugin Kinetic Headline */}
-          <h1 className="hero-stagger text-4xl sm:text-6xl lg:text-[64px] font-extrabold tracking-[-0.035em] text-[#0F172A] leading-[1.1]">
+          <h1 className="hero-stagger text-4xl sm:text-6xl lg:text-[64px] font-extrabold tracking-[-0.035em] text-[#0F172A] leading-[1.22]">
             {lang === "ml" ? (
               <>
                 ഓരോ ദിവസത്തെ മാറ്റങ്ങളും
                 <span
                   ref={kineticWordRef}
-                  className="block text-[#2563EB] mt-1.5 min-h-[1.2em]"
+                  className="block text-[#2563EB] mt-1.5 min-h-[1.25em] leading-[1.25]"
                 >
                   ശാന്തമാക്കുന്ന തണൽ
                 </span>
@@ -397,7 +421,7 @@ export default function Home() {
                 Transform How Daily
                 <span
                   ref={kineticWordRef}
-                  className="block text-[#2563EB] mt-1.5 min-h-[1.2em]"
+                  className="block text-[#2563EB] mt-1.5 min-h-[1.25em] leading-[1.25]"
                 >
                   Transitions Feel
                 </span>
@@ -405,7 +429,7 @@ export default function Home() {
             )}
           </h1>
 
-          <p className="hero-stagger mt-5 text-base sm:text-lg text-[#000000] font-medium max-w-xl mx-auto leading-relaxed">
+          <p className="hero-stagger mt-5 text-base sm:text-lg text-slate-700 font-medium max-w-xl mx-auto leading-relaxed">
             {lang === "ml"
               ? "ഓട്ടിസം, എ.ഡി.എച്ച്.ഡി, ബുദ്ധിപരമായ വെല്ലുവിളികൾ നേരിടുന്നവർക്കും അവരുടെ കുടുംബങ്ങൾക്കും വേണ്ടിയുള്ള ശാന്തമായ മലയാളം-ഫസ്റ്റ് കെയർ കമ്പാനിയൻ."
               : "Visual step guidance, 1-tap Calm Mode, Malayalam voice AI, WhatsApp care handoffs, and ₹5 printable A4 pocket cards—all in one calm place."}
@@ -423,7 +447,7 @@ export default function Home() {
             <button
               type="button"
               onClick={() => setCalmOpen(true)}
-              className="bg-white/75 backdrop-blur-xl border border-white/90 shadow-md h-12 px-6 rounded-full text-[#0F172A] font-semibold text-sm sm:text-base inline-flex items-center gap-2 hover:bg-white transition-all active:scale-[0.98]"
+              className="bg-white/80 backdrop-blur-xl border border-white/90 shadow-md h-12 px-6 rounded-full text-[#0F172A] font-semibold text-sm sm:text-base inline-flex items-center gap-2 hover:bg-white transition-all active:scale-[0.98]"
             >
               <ShieldAlert className="w-4 h-4 text-[#E05A3F]" />
               <span>{lang === "ml" ? "ശാന്തമാകൂ (Calm Mode)" : "1-Tap Calm Mode"}</span>
@@ -432,17 +456,17 @@ export default function Home() {
         </div>
 
         {/* Floating Frosted Glassmorphism Horizon Pills at Bottom of Full-Bleed Cover */}
-        <div className="relative z-20 pb-8 sm:pb-12 pt-36 sm:pt-48 px-4">
+        <div className="relative z-20 pb-8 sm:pb-12 pt-20 sm:pt-28 px-4">
           <div className="max-w-3xl mx-auto flex flex-wrap items-center justify-center gap-2.5 sm:gap-4">
-            <div className="glass-float bg-white/70 backdrop-blur-xl border border-white/90 shadow-md rounded-full px-4 py-2 text-xs font-semibold text-slate-800 inline-flex items-center gap-2">
+            <div className="glass-float bg-white/80 backdrop-blur-xl border border-white/90 shadow-md rounded-full px-4 py-2 text-xs font-semibold text-slate-800 inline-flex items-center gap-2">
               <Mic className="w-3.5 h-3.5 text-[#2563EB]" />
               <span>{lang === "ml" ? "മലയാളം + Manglish Voice AI" : "Malayalam Voice AI"}</span>
             </div>
-            <div className="glass-float bg-white/70 backdrop-blur-xl border border-white/90 shadow-md rounded-full px-4 py-2 text-xs font-semibold text-slate-800 inline-flex items-center gap-2">
-              <WifiOff className="w-3.5 h-3.5 text-emerald-600" />
-              <span>{lang === "ml" ? "ഇന്റർനെറ്റ് ഇല്ലാതെയും പ്രവർത്തിക്കും" : "100% Offline Ready"}</span>
+            <div className="glass-float bg-white/80 backdrop-blur-xl border border-white/90 shadow-md rounded-full px-4 py-2 text-xs font-semibold text-slate-800 inline-flex items-center gap-2">
+              <WifiOff className="w-3.5 h-3.5 text-emerald-700" />
+              <span>{lang === "ml" ? "പ്രധാന ടൂളുകൾ ഓഫ്‌ലൈനിലും" : "Offline-Capable Core"}</span>
             </div>
-            <div className="glass-float bg-white/70 backdrop-blur-xl border border-white/90 shadow-md rounded-full px-4 py-2 text-xs font-semibold text-slate-800 inline-flex items-center gap-2">
+            <div className="glass-float bg-white/80 backdrop-blur-xl border border-white/90 shadow-md rounded-full px-4 py-2 text-xs font-semibold text-slate-800 inline-flex items-center gap-2">
               <Printer className="w-3.5 h-3.5 text-[#E05A3F]" />
               <span>{lang === "ml" ? "₹5 A4 QR പോക്കറ്റ് കാർഡ്" : "₹5 A4 QR Pocket Card"}</span>
             </div>
@@ -452,16 +476,16 @@ export default function Home() {
 
       {/* KINETIC BILINGUAL MARQUEE STRIP */}
       <div className="border-y border-slate-100 bg-slate-50/70 py-3.5 overflow-hidden select-none">
-        <div className="thanal-marquee-track flex items-center gap-8 text-xs sm:text-sm font-semibold text-black">
+        <div className="thanal-marquee-track flex items-center gap-8 text-xs sm:text-sm font-semibold text-slate-700">
           {[0, 1].map(loopIdx => (
-            <div key={loopIdx} className="flex items-center gap-8 pr-8">
+            <div key={loopIdx} aria-hidden={loopIdx === 1} className="flex items-center gap-8 pr-8">
               <span className="text-[#0F172A] font-bold">Thanal · തണൽ</span>
               <span>•</span>
               <span className="font-editorial italic text-base text-[#2563EB]">Kochi Water Metro</span>
               <span>•</span>
               <span>293 Kudumbashree BUDS Schools</span>
               <span>•</span>
-              <span className="text-emerald-600 font-bold">100% Offline Ready</span>
+              <span className="text-emerald-700 font-bold">Offline Core + Cloud Sync</span>
               <span>•</span>
               <span className="font-editorial italic text-base text-[#E05A3F]">1-Tap ശാന്തമാകൂ Calm Mode</span>
               <span>•</span>
@@ -477,22 +501,22 @@ export default function Home() {
       </div>
 
       {/* SECTION 2: MEET YOUR CALM CREW (Responsive 3D Clay Stage + Glassmorphic Crew Tags) */}
-      <section id="crew" className="reveal-section bg-white pt-10 pb-16 sm:py-20">
+      <section id="crew" className="reveal-section bg-white pt-12 pb-16 sm:py-20">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 text-center">
-          <h2 className="text-parallax text-3xl sm:text-5xl font-extrabold tracking-[-0.03em] text-[#0F172A] leading-tight">
+          <h2 className="text-parallax text-3xl sm:text-5xl font-extrabold tracking-[-0.03em] text-[#0F172A] leading-[1.22]">
             {lang === "ml" ? (
               <>
-                ചെറിയൊരു സഹചാരി.
-                <span className="block font-editorial italic font-normal text-[#2563EB] mt-1">വലിയൊരു ആശ്വാസം.</span>
+                ചെറിയൊരു തണൽ.
+                <span className="block font-editorial italic font-normal text-[#2563EB] mt-1.5 leading-[1.25]">വലിയൊരു ആശ്വാസം.</span>
               </>
             ) : (
               <>
                 A gentle companion.
-                <span className="block font-editorial italic font-normal text-[#2563EB] mt-1">A lot more calm.</span>
+                <span className="block font-editorial italic font-normal text-[#2563EB] mt-1.5 leading-[1.2]">A lot more calm.</span>
               </>
             )}
           </h2>
-          <p className="mt-3 text-base text-black max-w-lg mx-auto">
+          <p className="mt-3 text-base text-slate-700 max-w-lg mx-auto leading-relaxed">
             {lang === "ml"
               ? "വീട്ടിലും ബസ്സിലും വാട്ടർ മെട്രോയിലും BUDS സ്കൂളിലും കൂടെ നിൽക്കുന്ന 4 സഹായങ്ങൾ."
               : "Four sensory-safe companions working together for neurodivergent individuals (ages 5–45), mothers, and BUDS teachers."}
@@ -505,7 +529,7 @@ export default function Home() {
           </div>
 
           {/* 3-Column Numbered Hairline Strip */}
-          <div className="mt-10 pt-8 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-5 text-left">
+          <div className="mt-12 pt-8 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-5 text-left items-stretch">
             {[
               {
                 num: "01",
@@ -514,6 +538,7 @@ export default function Home() {
                   lang === "ml"
                     ? "മലയാളം, മംഗ്ലീഷ്, English ശബ്ദം വഴി പുതിയ റൂട്ടീനുകൾ."
                     : "Dictate in Malayalam or Manglish—or launch Water Metro, BUDS, or PHC presets.",
+                cta: lang === "ml" ? "റൂട്ടീൻ തുടങ്ങാം" : "Open Builder",
                 href: "/app",
               },
               {
@@ -523,6 +548,7 @@ export default function Home() {
                   lang === "ml"
                     ? "ചിത്രവും ശബ്ദവും 2-മിനിറ്റ് മുന്നറിയിപ്പും. സമ്മർദ്ദമില്ല."
                     : "Icon + Malayalam voice + gentle 2-minute transition cue with zero ticking clocks.",
+                cta: lang === "ml" ? "വഴികാട്ടി കാണാം" : "Open Guide",
                 href: "/app",
               },
               {
@@ -532,31 +558,35 @@ export default function Home() {
                   lang === "ml"
                     ? "WhatsApp കെയർ ഹാൻഡ്ഓഫ് + ₹5 QR പോക്കറ്റ് കാർഡ്."
                     : "Send a 1-tap WhatsApp Care Passport or print a ₹5 laminated A4 pocket card.",
+                cta: lang === "ml" ? "A4 കാർഡ് പ്രിന്റ്" : "Print A4 Card",
                 href: "/print/kochi-water-metro",
               },
             ].map(item => (
               <Link
                 key={item.num}
                 href={item.href}
-                className="group p-4 rounded-2xl hover:bg-slate-50/90 transition-colors flex items-start justify-between gap-4"
+                className="group h-full p-5 rounded-2xl border border-slate-200/80 bg-slate-50/50 hover:bg-slate-50 hover:border-slate-300/80 transition-colors flex flex-col justify-between gap-4"
               >
                 <div>
-                  <span className="text-[11px] font-bold text-black tracking-wider">
+                  <span className="text-[11px] font-bold text-slate-600 tracking-wider">
                     {item.num}
                   </span>
-                  <h3 className="text-base font-bold text-[#0F172A] mt-1 group-hover:text-[#2563EB] transition-colors">
+                  <h3 className="text-base font-bold text-[#0F172A] mt-1.5 leading-snug group-hover:text-[#2563EB] transition-colors">
                     {item.title}
                   </h3>
-                  <p className="text-xs text-black mt-1 leading-relaxed">{item.desc}</p>
+                  <p className="text-xs text-slate-700 mt-1.5 leading-relaxed">{item.desc}</p>
                 </div>
-                <ArrowRight className="w-4 h-4 text-slate-300 group-hover:text-[#0F172A] mt-5 shrink-0 transition-transform group-hover:translate-x-0.5" />
+                <div className="pt-3 border-t border-slate-200/60 flex items-center justify-between text-xs font-semibold text-slate-600 group-hover:text-[#0F172A] transition-colors">
+                  <span>{item.cta}</span>
+                  <ArrowRight className="w-4 h-4 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                </div>
               </Link>
             ))}
           </div>
         </div>
       </section>
 
-      {/* SECTION 3: MINDLY-STYLE PASTEL AURA + FANNED GLASS CARDS + 2x2 GLASS BENTO GRID */}
+      {/* SECTION 3: MINDLY-STYLE PASTEL AURA + BALANCED GLASS CARDS + 2x2 GLASS BENTO GRID */}
       <section
         id="features"
         className="reveal-section relative py-16 sm:py-24 border-y border-slate-100"
@@ -567,52 +597,49 @@ export default function Home() {
       >
         <div className="max-w-5xl mx-auto px-4 sm:px-6">
           <div className="text-center max-w-2xl mx-auto">
-            <h2 className="text-parallax font-editorial text-4xl sm:text-5xl text-[#0F172A] leading-tight">
+            <h2 className="text-parallax font-editorial text-4xl sm:text-5xl text-[#0F172A] leading-[1.22]">
               {lang === "ml"
                 ? "മനസ്സിന് സുരക്ഷിതത്വം തോന്നുന്ന ഒരു ഇടം"
                 : "Your mind deserves a place that feels safe"}
             </h2>
-            <p className="mt-3 text-sm sm:text-base text-black">
+            <p className="mt-3 text-sm sm:text-base text-slate-700 leading-relaxed">
               {lang === "ml"
                 ? "താഴെ കാണുന്ന ഏത് കേരള സാഹചര്യവും ടാപ്പ് ചെയ്ത് തണലിന്റെ ശബ്ദവും പടികളും തൽസമയം പരീക്ഷിക്കാം."
                 : "Tap any Kerala routine card below to preview Thanal's gentle bilingual guidance and Malayalam voice right here."}
             </p>
           </div>
 
-          {/* Fanned 3-Card Interactive Frosted Glass Selector */}
-          <div className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-4 max-w-4xl mx-auto items-center">
+          {/* Balanced 3-Card Interactive Frosted Glass Selector */}
+          <div className="mt-10 grid grid-cols-1 md:grid-cols-3 gap-4 max-w-4xl mx-auto items-stretch">
             {PRESET_ROUTINES.slice(0, 3).map((r, idx) => {
               const active = idx === selectedRoutineIdx;
-              const tilt =
-                idx === 0
-                  ? "md:-rotate-2"
-                  : idx === 2
-                    ? "md:rotate-2"
-                    : "md:-translate-y-2";
               return (
                 <button
                   key={r.slug}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => {
                     setSelectedRoutineIdx(idx);
                     setPreviewStep(0);
                   }}
-                  className={`text-left p-5 rounded-3xl thanal-glass-strong transition-all duration-300 ${tilt} ${
+                  className={`h-full flex flex-col justify-between text-left p-5 rounded-3xl thanal-glass-strong transition-all duration-300 ${
                     active
-                      ? "border-[#2563EB] ring-4 ring-[#2563EB]/15 scale-[1.03]"
-                      : "hover:scale-[1.01] opacity-90 hover:opacity-100"
+                      ? "border-[#2563EB] ring-4 ring-[#2563EB]/15 shadow-lg"
+                      : "border-slate-200/80 hover:border-slate-300 hover:shadow-md opacity-95 hover:opacity-100"
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center justify-between gap-3 w-full mb-4">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">
                       {r.context} · {r.steps.length} steps
                     </span>
-                    <div className="w-8 h-8 rounded-xl bg-blue-50 text-[#2563EB] flex items-center justify-center">
+                    <div className="w-9 h-9 rounded-xl bg-blue-50 text-[#2563EB] flex items-center justify-center shrink-0">
                       <StepIcon icon={r.steps[0].icon} className="w-4 h-4" />
                     </div>
                   </div>
-                  <div className="font-bold text-base text-[#0F172A]">{r.nameMl}</div>
-                  <div className="text-xs font-medium text-black mt-0.5">{r.nameEn}</div>
+                  <div className="space-y-1">
+                    <div className="font-bold text-base text-[#0F172A] leading-relaxed">{r.nameMl}</div>
+                    <div className="text-xs font-medium text-slate-600">{r.nameEn}</div>
+                  </div>
                 </button>
               );
             })}
@@ -621,53 +648,61 @@ export default function Home() {
           {/* 2x2 Frosted Glass Bento Grid */}
           <div className="mt-16">
             <div className="text-center mb-8">
-              <h3 className="font-editorial text-3xl sm:text-4xl text-[#0F172A]">
+              <h3 className="font-editorial text-3xl sm:text-4xl text-[#0F172A] leading-[1.2]">
                 A path to calmer daily life
               </h3>
-              <p className="text-sm text-black mt-1">
+              <p className="text-sm text-slate-700 mt-1.5 leading-relaxed">
                 Everything a neurodivergent user, family caregiver, and BUDS teacher actually needs—nothing clinical, nothing noisy.
               </p>
             </div>
 
-            <div className="bento-grid grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="bento-card thanal-glass-strong rounded-[30px] p-7 hover:-translate-y-1.5 hover:shadow-xl transition-all duration-300 bg-gradient-to-br from-white/95 via-white/85 to-blue-50/70">
-                <div className="w-11 h-11 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center mb-4">
-                  <Mic className="w-5 h-5" />
+            <div className="bento-grid grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+              <div className="bento-card thanal-glass-strong rounded-[28px] p-7 h-full flex flex-col justify-between hover:-translate-y-1 hover:shadow-lg transition-all duration-300 bg-gradient-to-br from-white/95 via-white/85 to-blue-50/70">
+                <div>
+                  <div className="w-11 h-11 rounded-2xl bg-blue-50 text-[#2563EB] flex items-center justify-center mb-4">
+                    <Mic className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <h4 className="font-bold text-lg text-[#0F172A]">Malayalam &amp; Manglish Voice AI</h4>
+                  <p className="text-sm text-slate-700 mt-1.5 leading-relaxed">
+                    Dictate any overwhelming event aloud. Whisper + Manus AI instantly builds 4–5 sensory-safe bilingual micro-steps with gentle warnings.
+                  </p>
                 </div>
-                <h4 className="font-bold text-lg text-[#0F172A]">Malayalam &amp; Manglish Voice AI</h4>
-                <p className="text-sm text-black mt-1.5 leading-relaxed">
-                  Dictate any overwhelming event aloud. Whisper + Manus AI instantly builds 4–5 sensory-safe bilingual micro-steps with gentle warnings.
-                </p>
               </div>
 
-              <div className="bento-card thanal-glass-strong rounded-[30px] p-7 hover:-translate-y-1.5 hover:shadow-xl transition-all duration-300 bg-gradient-to-br from-white/95 via-white/85 to-orange-50/70">
-                <div className="w-11 h-11 rounded-2xl bg-orange-50 text-[#E05A3F] flex items-center justify-center mb-4">
-                  <ShieldAlert className="w-5 h-5" />
+              <div className="bento-card thanal-glass-strong rounded-[28px] p-7 h-full flex flex-col justify-between hover:-translate-y-1 hover:shadow-lg transition-all duration-300 bg-gradient-to-br from-white/95 via-white/85 to-orange-50/70">
+                <div>
+                  <div className="w-11 h-11 rounded-2xl bg-orange-50 text-[#E05A3F] flex items-center justify-center mb-4">
+                    <ShieldAlert className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <h4 className="font-bold text-lg text-[#0F172A]">1-Tap Sensory Calm Mode</h4>
+                  <p className="text-sm text-slate-700 mt-1.5 leading-relaxed">
+                    Instantly clears the screen into an 8-second slow breathing ring and 4 large non-verbal tap-to-speak Malayalam cards for bus or crowd overload.
+                  </p>
                 </div>
-                <h4 className="font-bold text-lg text-[#0F172A]">1-Tap Sensory Calm Mode</h4>
-                <p className="text-sm text-black mt-1.5 leading-relaxed">
-                  Instantly clears the screen into an 8-second slow breathing ring and 4 large non-verbal tap-to-speak Malayalam cards for bus or crowd overload.
-                </p>
               </div>
 
-              <div className="bento-card thanal-glass-strong rounded-3xl p-7 hover:-translate-y-1 transition-transform duration-300">
-                <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-4">
-                  <HeartHandshake className="w-5 h-5" />
+              <div className="bento-card thanal-glass-strong rounded-[28px] p-7 h-full flex flex-col justify-between hover:-translate-y-1 hover:shadow-lg transition-all duration-300 bg-gradient-to-br from-white/95 via-white/85 to-emerald-50/70">
+                <div>
+                  <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center mb-4">
+                    <HeartHandshake className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <h4 className="font-bold text-lg text-[#0F172A]">WhatsApp Care Circle Handoff</h4>
+                  <p className="text-sm text-slate-700 mt-1.5 leading-relaxed">
+                    Log triggers and what calms best in 2 taps. Share a living bilingual Care Passport with BUDS trainers, fathers, or ASHA workers in one tap.
+                  </p>
                 </div>
-                <h4 className="font-bold text-lg text-[#0F172A]">WhatsApp Care Circle Handoff</h4>
-                <p className="text-sm text-black mt-1.5 leading-relaxed">
-                  Log triggers and what calms best in 2 taps. Share a living bilingual Care Passport with BUDS trainers, fathers, or ASHA workers in one tap.
-                </p>
               </div>
 
-              <div className="bento-card thanal-glass-strong rounded-3xl p-7 hover:-translate-y-1 transition-transform duration-300">
-                <div className="w-11 h-11 rounded-2xl bg-violet-50 text-violet-600 flex items-center justify-center mb-4">
-                  <Printer className="w-5 h-5" />
+              <div className="bento-card thanal-glass-strong rounded-[28px] p-7 h-full flex flex-col justify-between hover:-translate-y-1 hover:shadow-lg transition-all duration-300 bg-gradient-to-br from-white/95 via-white/85 to-violet-50/70">
+                <div>
+                  <div className="w-11 h-11 rounded-2xl bg-violet-50 text-violet-700 flex items-center justify-center mb-4">
+                    <Printer className="w-5 h-5" aria-hidden="true" />
+                  </div>
+                  <h4 className="font-bold text-lg text-[#0F172A]">₹5 Printable A4 + QR Bridge</h4>
+                  <p className="text-sm text-slate-700 mt-1.5 leading-relaxed">
+                    Export any routine to a print-ready A4 checklist and laminated pocket Calm Card—plus an interactive Kerala BUDS, DEIC &amp; NISH support map.
+                  </p>
                 </div>
-                <h4 className="font-bold text-lg text-[#0F172A]">₹5 Printable A4 + QR Bridge</h4>
-                <p className="text-sm text-black mt-1.5 leading-relaxed">
-                  Export any routine to a print-ready A4 checklist and laminated pocket Calm Card—plus an interactive Kerala BUDS, DEIC &amp; NISH support map.
-                </p>
               </div>
             </div>
           </div>
@@ -680,10 +715,10 @@ export default function Home() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-6 space-y-6">
               <div>
-                <h2 className="font-editorial text-4xl text-[#0F172A]">
+                <h2 className="font-editorial text-4xl text-[#0F172A] leading-[1.2]">
                   How Thanal supports you
                 </h2>
-                <p className="text-sm text-black mt-1">
+                <p className="text-sm text-slate-700 mt-1.5 leading-relaxed">
                   Step by step — a gentle flow aligned with India's RPwD Act 2016 Section 2(ze) Universal Design.
                 </p>
               </div>
@@ -702,20 +737,22 @@ export default function Home() {
                     >
                       <button
                         type="button"
+                        aria-expanded={isOpen}
                         onClick={() => setOpenAccordion(item.id)}
-                        className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left"
+                        className="w-full min-h-12 px-5 py-4 flex items-center justify-between gap-3 text-left"
                       >
-                        <span className="font-semibold text-sm text-[#0F172A]">
+                        <span className="font-semibold text-sm text-[#0F172A] leading-relaxed">
                           {lang === "ml" ? item.titleMl : item.titleEn}
                         </span>
                         <ChevronDown
-                          className={`w-4 h-4 text-black transition-transform shrink-0 ${
+                          className={`w-4 h-4 text-slate-600 transition-transform shrink-0 ${
                             isOpen ? "rotate-180 text-[#0F172A]" : ""
                           }`}
+                          aria-hidden="true"
                         />
                       </button>
                       {isOpen && (
-                        <div className="px-5 pb-4 text-xs sm:text-sm text-black leading-relaxed">
+                        <div className="px-5 pb-4 text-xs sm:text-sm text-slate-700 leading-relaxed">
                           {lang === "ml" ? item.bodyMl : item.bodyEn}
                         </div>
                       )}
@@ -739,9 +776,9 @@ export default function Home() {
                       onClick={() =>
                         speakText(lang === "ml" ? step.titleMl : step.titleEn, lang)
                       }
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 text-[#2563EB]"
+                      className="inline-flex items-center gap-1 min-h-11 px-3.5 py-1.5 rounded-full bg-blue-50 text-[#1D4ED8]"
                     >
-                      <Volume2 className="w-3.5 h-3.5" />
+                      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Speak</span>
                     </button>
                   </div>
@@ -750,11 +787,11 @@ export default function Home() {
                     <div className="w-16 h-16 rounded-2xl bg-white thanal-card-shadow text-[#2563EB] mx-auto flex items-center justify-center">
                       <StepIcon icon={step.icon} className="w-8 h-8" />
                     </div>
-                    <h3 className="font-bold text-lg text-[#0F172A] leading-snug">
+                    <h3 className="font-bold text-lg text-[#0F172A] leading-relaxed">
                       {step.titleMl}
                     </h3>
-                    <p className="text-xs font-medium text-black">{step.titleEn}</p>
-                    <div className="rounded-xl bg-amber-50/90 border border-amber-100 px-3 py-2 text-[11px] font-medium text-amber-900">
+                    <p className="text-xs font-medium text-slate-700">{step.titleEn}</p>
+                    <div className="rounded-xl bg-amber-50/90 border border-amber-100 px-3 py-2 text-[11px] font-medium text-amber-900 leading-relaxed">
                       {lang === "ml" ? step.transitionWarningMl : step.transitionWarningEn}
                     </div>
                   </div>
@@ -764,10 +801,10 @@ export default function Home() {
                     onClick={() =>
                       setPreviewStep(i => (i + 1) % demoRoutine.steps.length)
                     }
-                    className="w-full h-11 rounded-full bg-[#111111] text-white font-semibold text-xs flex items-center justify-center gap-1.5 hover:bg-[#262626]"
+                    className="w-full min-h-12 rounded-full bg-[#111111] text-white font-semibold text-xs flex items-center justify-center gap-1.5 hover:bg-[#262626]"
                   >
                     <span>Done — Next Step</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -784,39 +821,39 @@ export default function Home() {
               <p className="text-xs font-bold uppercase tracking-widest text-[#2563EB]">
                 SHIFT Step 1: Sensing · Verified Evidence
               </p>
-              <h2 className="font-editorial text-3xl sm:text-4xl text-[#0F172A] mt-1">
+              <h2 className="font-editorial text-3xl sm:text-4xl text-[#0F172A] mt-1.5 leading-[1.22]">
                 Grounded in real voices from Kerala BUDS trainers, Indian caregivers &amp; autistic adults
               </h2>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              <blockquote className="thanal-glass-strong rounded-3xl p-6 flex flex-col justify-between gap-4">
-                <p className="text-sm text-black leading-relaxed">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+              <blockquote className="thanal-glass-strong rounded-3xl p-6 h-full flex flex-col justify-between gap-4">
+                <p className="text-sm text-slate-700 leading-relaxed">
                   "All I used to do was shout on my wife or mother when we were not able to get any
                   idea what my child needed… At times my wife used to cry, and everything was upside
                   down."
                 </p>
-                <footer className="text-xs font-semibold text-black border-t border-slate-100 pt-3">
+                <footer className="text-xs font-semibold text-slate-600 border-t border-slate-200/70 pt-3">
                   Indian Father (P2) · Indian Journal of Psychological Medicine (PMC8450736)
                 </footer>
               </blockquote>
 
-              <blockquote className="thanal-glass-strong rounded-3xl p-6 flex flex-col justify-between gap-4">
-                <p className="text-sm text-black leading-relaxed">
+              <blockquote className="thanal-glass-strong rounded-3xl p-6 h-full flex flex-col justify-between gap-4">
+                <p className="text-sm text-slate-700 leading-relaxed">
                   "Some parents might be old and there will be only mothers at home… It is difficult
                   to bring the child on a bus and all, you know right?"
                 </p>
-                <footer className="text-xs font-semibold text-black border-t border-slate-100 pt-3">
+                <footer className="text-xs font-semibold text-slate-600 border-t border-slate-200/70 pt-3">
                   Kerala BUDS School Trainer 6 · Public Health Action (PMC9983811)
                 </footer>
               </blockquote>
 
-              <blockquote className="thanal-glass-strong rounded-3xl p-6 flex flex-col justify-between gap-4">
-                <p className="text-sm text-black leading-relaxed">
+              <blockquote className="thanal-glass-strong rounded-3xl p-6 h-full flex flex-col justify-between gap-4">
+                <p className="text-sm text-slate-700 leading-relaxed">
                   "Sometimes when talking to people, my brain doesn't fully process or understand
                   everything immediately… People get frustrated because they think I struggle."
                 </p>
-                <footer className="text-xs font-semibold text-black border-t border-slate-100 pt-3">
+                <footer className="text-xs font-semibold text-slate-600 border-t border-slate-200/70 pt-3">
                   Autistic Adult · Live r/AutisticAdults Thread
                 </footer>
               </blockquote>
@@ -830,47 +867,47 @@ export default function Home() {
             </h3>
             <table className="w-full text-left text-sm border-collapse min-w-[640px]">
               <thead>
-                <tr className="text-xs uppercase tracking-wider text-black border-b border-slate-100">
-                  <th className="pb-3 font-semibold">Product</th>
-                  <th className="pb-3 font-semibold">Cost</th>
-                  <th className="pb-3 font-semibold">Malayalam Voice + AI</th>
-                  <th className="pb-3 font-semibold">Ages 5–45 Transitions</th>
-                  <th className="pb-3 font-semibold">WhatsApp Handoff</th>
-                  <th className="pb-3 font-semibold">₹5 A4 + QR</th>
+                <tr className="text-xs uppercase tracking-wider text-slate-600 border-b border-slate-200/80">
+                  <th className="pb-3.5 pr-4 font-semibold">Product</th>
+                  <th className="pb-3.5 px-3 font-semibold">Cost</th>
+                  <th className="pb-3.5 px-3 text-center font-semibold">Malayalam Voice + AI</th>
+                  <th className="pb-3.5 px-3 text-center font-semibold">Ages 5–45 Transitions</th>
+                  <th className="pb-3.5 px-3 text-center font-semibold">WhatsApp Handoff</th>
+                  <th className="pb-3.5 pl-3 text-center font-semibold">₹5 A4 + QR</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-black">
+              <tbody className="divide-y divide-slate-100 text-slate-700">
                 <tr>
-                  <td className="py-3.5 font-semibold text-[#0F172A]">Avaz AAC</td>
-                  <td className="py-3.5">₹2,999/yr</td>
-                  <td className="py-3.5">Paid add-on</td>
-                  <td className="py-3.5"><X className="w-4 h-4 text-rose-400" /></td>
-                  <td className="py-3.5"><X className="w-4 h-4 text-rose-400" /></td>
-                  <td className="py-3.5">Static boards</td>
+                  <td className="py-4 pr-4 font-semibold text-[#0F172A]">Avaz AAC</td>
+                  <td className="py-4 px-3">₹2,999/yr</td>
+                  <td className="py-4 px-3 text-center">Paid add-on</td>
+                  <td className="py-4 px-3"><X className="w-4 h-4 text-rose-500 mx-auto" aria-label="No" /></td>
+                  <td className="py-4 px-3"><X className="w-4 h-4 text-rose-500 mx-auto" aria-label="No" /></td>
+                  <td className="py-4 pl-3 text-center">Static boards</td>
                 </tr>
                 <tr>
-                  <td className="py-3.5 font-semibold text-[#0F172A]">Vidyagni (NISH)</td>
-                  <td className="py-3.5">School SaaS</td>
-                  <td className="py-3.5"><Check className="w-4 h-4 text-emerald-600" /></td>
-                  <td className="py-3.5">Ages 3–8 only</td>
-                  <td className="py-3.5"><X className="w-4 h-4 text-rose-400" /></td>
-                  <td className="py-3.5">Worksheets</td>
+                  <td className="py-4 pr-4 font-semibold text-[#0F172A]">Vidyagni (NISH)</td>
+                  <td className="py-4 px-3">School SaaS</td>
+                  <td className="py-4 px-3"><Check className="w-4 h-4 text-emerald-600 mx-auto" aria-label="Yes" /></td>
+                  <td className="py-4 px-3 text-center">Ages 3–8 only</td>
+                  <td className="py-4 px-3"><X className="w-4 h-4 text-rose-500 mx-auto" aria-label="No" /></td>
+                  <td className="py-4 pl-3 text-center">Worksheets</td>
                 </tr>
                 <tr>
-                  <td className="py-3.5 font-semibold text-[#0F172A]">Goblin Tools</td>
-                  <td className="py-3.5">Free / $2.99</td>
-                  <td className="py-3.5"><X className="w-4 h-4 text-rose-400" /></td>
-                  <td className="py-3.5">English text only</td>
-                  <td className="py-3.5"><X className="w-4 h-4 text-rose-400" /></td>
-                  <td className="py-3.5"><X className="w-4 h-4 text-rose-400" /></td>
+                  <td className="py-4 pr-4 font-semibold text-[#0F172A]">Goblin Tools</td>
+                  <td className="py-4 px-3">Free / $2.99</td>
+                  <td className="py-4 px-3"><X className="w-4 h-4 text-rose-500 mx-auto" aria-label="No" /></td>
+                  <td className="py-4 px-3 text-center">English text only</td>
+                  <td className="py-4 px-3"><X className="w-4 h-4 text-rose-500 mx-auto" aria-label="No" /></td>
+                  <td className="py-4 pl-3"><X className="w-4 h-4 text-rose-500 mx-auto" aria-label="No" /></td>
                 </tr>
                 <tr className="bg-blue-50/70">
-                  <td className="py-4 pl-3 font-bold text-[#0F172A] rounded-l-xl">Thanal (തണൽ)</td>
-                  <td className="py-4 font-bold text-[#2563EB]">₹0 for families</td>
-                  <td className="py-4"><Check className="w-5 h-5 text-emerald-600" /></td>
-                  <td className="py-4"><Check className="w-5 h-5 text-emerald-600" /></td>
-                  <td className="py-4"><Check className="w-5 h-5 text-emerald-600" /></td>
-                  <td className="py-4 rounded-r-xl"><Check className="w-5 h-5 text-emerald-600" /></td>
+                  <td className="py-4 pl-3 pr-4 font-bold text-[#0F172A] rounded-l-xl">Thanal (തണൽ)</td>
+                  <td className="py-4 px-3 font-bold text-[#2563EB]">₹0 for families</td>
+                  <td className="py-4 px-3"><Check className="w-5 h-5 text-emerald-600 mx-auto" aria-label="Yes" /></td>
+                  <td className="py-4 px-3"><Check className="w-5 h-5 text-emerald-600 mx-auto" aria-label="Yes" /></td>
+                  <td className="py-4 px-3"><Check className="w-5 h-5 text-emerald-600 mx-auto" aria-label="Yes" /></td>
+                  <td className="py-4 pl-3 pr-3 rounded-r-xl"><Check className="w-5 h-5 text-emerald-600 mx-auto" aria-label="Yes" /></td>
                 </tr>
               </tbody>
             </table>
@@ -882,11 +919,11 @@ export default function Home() {
       <section id="sustainability" className="reveal-section bg-white py-16 sm:py-20">
         <div className="max-w-5xl mx-auto px-4 sm:px-6">
           <div className="rounded-[32px] bg-[#0F172A] text-white p-8 sm:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-8 space-y-3">
+            <div className="lg:col-span-7 space-y-3.5">
               <p className="text-xs font-bold uppercase tracking-widest text-sky-300">
                 SHIFT Step 3: Transforming · Day-After Sustainability
               </p>
-              <h2 className="font-editorial text-3xl sm:text-4xl leading-tight">
+              <h2 className="font-editorial text-3xl sm:text-4xl leading-[1.2]">
                 Free forever for families. Sustained by Kerala's 293 Kudumbashree BUDS schools &amp; Grama Panchayat plan funds.
               </h2>
               <p className="text-sm text-slate-300 leading-relaxed">
@@ -895,26 +932,26 @@ export default function Home() {
                 affordable ₹2,000/yr institutional pack for custom Malayalam decks and cloud A4 archives.
               </p>
             </div>
-            <div className="lg:col-span-4 flex flex-col gap-3">
+            <div className="lg:col-span-5 flex flex-col gap-3">
               <Link
                 href="/app"
-                className="h-12 px-6 rounded-full bg-white text-[#0F172A] font-bold text-sm flex items-center justify-center gap-2 hover:bg-slate-100 transition-colors"
+                className="min-h-12 px-6 rounded-full bg-white text-[#0F172A] font-bold text-sm flex items-center justify-center gap-2 hover:bg-slate-100 transition-colors"
               >
-                <Sparkles className="w-4 h-4 text-[#2563EB]" />
+                <Sparkles className="w-4 h-4 text-[#2563EB]" aria-hidden="true" />
                 <span>Launch Thanal App</span>
               </Link>
               <Link
                 href="/print/kochi-water-metro"
-                className="h-12 px-6 rounded-full bg-white/10 text-white border border-white/20 font-semibold text-sm flex items-center justify-center gap-2 hover:bg-white/15 transition-colors"
+                className="min-h-12 px-6 rounded-full bg-white/10 text-white border border-white/20 font-semibold text-sm flex items-center justify-center gap-2 hover:bg-white/15 transition-colors"
               >
-                <Printer className="w-4 h-4" />
+                <Printer className="w-4 h-4" aria-hidden="true" />
                 <span>Print ₹5 A4 Calm Card</span>
               </Link>
               <Link
                 href="/app"
-                className="text-xs text-sky-300 text-center inline-flex items-center justify-center gap-1 pt-1 hover:underline"
+                className="min-h-11 text-xs text-sky-300 text-center inline-flex items-center justify-center gap-1 pt-1 hover:underline"
               >
-                <MapPin className="w-3.5 h-3.5" /> Explore Kerala Support Centre Map
+                <MapPin className="w-3.5 h-3.5" aria-hidden="true" /> Explore Kerala Support Centre Map
               </Link>
             </div>
           </div>

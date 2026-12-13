@@ -21,7 +21,15 @@ function getForgeConfig() {
 }
 
 function normalizeKey(relKey: string): string {
-  return relKey.replace(/^\/+/, "");
+  const cleaned = relKey.replace(/^\/+/, "");
+  if (!cleaned || cleaned.includes("\\") || cleaned.includes("\0")) {
+    throw new Error("Invalid storage key");
+  }
+  const segs = cleaned.split("/");
+  if (segs.some((seg) => !seg || seg === "." || seg === "..")) {
+    throw new Error("Invalid storage key path");
+  }
+  return cleaned;
 }
 
 function ensureSpacePrefix(relKey: string, prefix: "public/" | "private/"): string {
@@ -132,21 +140,21 @@ export async function storageGet(relKey: string): Promise<{ key: string; url: st
  */
 export async function storageGetSignedUrl(
   relKey: string,
-  expiresSeconds?: number,
+  expiresSeconds = 300,
 ): Promise<string> {
   const { forgeUrl, forgeKey } = getForgeConfig();
   const key = normalizeKey(relKey);
 
   const getUrl = new URL("v1/storage/presign/get", forgeUrl + "/");
   getUrl.searchParams.set("path", key);
-  if (
+  const effectiveExpires =
     typeof expiresSeconds === "number" &&
     Number.isFinite(expiresSeconds) &&
     expiresSeconds > 0
-  ) {
-    const clamped = Math.min(3600, Math.max(60, Math.floor(expiresSeconds)));
-    getUrl.searchParams.set("expires", String(clamped));
-  }
+      ? expiresSeconds
+      : 300;
+  const clamped = Math.min(3600, Math.max(60, Math.floor(effectiveExpires)));
+  getUrl.searchParams.set("expires", String(clamped));
 
   const resp = await fetch(getUrl, {
     headers: { Authorization: `Bearer ${forgeKey}` },
