@@ -21,10 +21,13 @@ import {
   loadLocalLogs,
   loadLocalPassport,
   loadLocalRoutines,
+  loadNarratorVoice,
   loadPreferredLang,
+  NarratorVoice,
   saveLocalLogs,
   saveLocalPassport,
   saveLocalRoutines,
+  saveNarratorVoice,
   savePreferredLang,
   speakText,
 } from "@/lib/speech";
@@ -119,6 +122,9 @@ export default function CompanionApp() {
   const [chatInitialBot, setChatInitialBot] = useState<BotId | null>(null);
   const [newChatTrigger, setNewChatTrigger] = useState(0);
   const [autoPlayVoice, setAutoPlayVoice] = useState(true);
+  const [narratorVoice, setNarratorVoice] = useState<NarratorVoice>(() =>
+    loadNarratorVoice()
+  );
   const [helpSearch, setHelpSearch] = useState("");
   const [mapDistrictFilter, setMapDistrictFilter] = useState<
     "all" | "kochi" | "tvm"
@@ -1138,6 +1144,25 @@ export default function CompanionApp() {
                       }`}
                     >
                       {autoFlow ? "Auto-Advance: On" : "Auto-Advance"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next: NarratorVoice =
+                          narratorVoice === "woman" ? "man" : "woman";
+                        setNarratorVoice(next);
+                        saveNarratorVoice(next);
+                        toast.success(
+                          next === "woman"
+                            ? "Narrator switched to Calm Woman (Lily)"
+                            : "Narrator switched to Calm Man (Brian)"
+                        );
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg text-xs font-medium border bg-[#F6F8F7] dark:bg-[#171B1A] border-[#E2E6E4] dark:border-[#2C3331] text-[#181C1B] dark:text-[#E6EAE8] hover:bg-[#EFF2F0] dark:hover:bg-[#1E2321]"
+                    >
+                      {narratorVoice === "woman"
+                        ? "Voice: Calm Woman"
+                        : "Voice: Calm Man"}
                     </button>
                   </div>
                 </div>
@@ -2169,6 +2194,65 @@ export default function CompanionApp() {
                   Companions, voice &amp; offline demo
                 </h2>
                 <div className="rounded-xl bg-[#F6F8F7] dark:bg-[#171B1A] border border-[#E2E6E4] dark:border-[#2C3331] divide-y divide-[#E2E6E4] dark:divide-[#2C3331]">
+                  <div className="p-4 flex items-center justify-between gap-4 flex-wrap">
+                    <div>
+                      <span className="block text-sm font-medium">
+                        App-wide Calm Narrator Voice (non-bot regions)
+                      </span>
+                      <span className="block text-xs text-[#525B58] dark:text-[#9BA5A1]">
+                        Used for Transition Guide, 1-Tap Calm Mode, Care Passport, and Social Stories. The 4 bots keep their own exact cloned voices.
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1 bg-white dark:bg-[#111413] p-1 rounded-lg border border-[#E2E6E4] dark:border-[#2C3331]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNarratorVoice("woman");
+                            saveNarratorVoice("woman");
+                          }}
+                          className={`px-2.5 py-1 rounded text-xs font-medium ${
+                            narratorVoice === "woman"
+                              ? "bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4]"
+                              : "text-[#525B58] dark:text-[#9BA5A1]"
+                          }`}
+                        >
+                          Calm Woman (Lily)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNarratorVoice("man");
+                            saveNarratorVoice("man");
+                          }}
+                          className={`px-2.5 py-1 rounded text-xs font-medium ${
+                            narratorVoice === "man"
+                              ? "bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4]"
+                              : "text-[#525B58] dark:text-[#9BA5A1]"
+                          }`}
+                        >
+                          Calm Man (Brian)
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          speakText(
+                            lang === "ml"
+                              ? "നമസ്കാരം, ഞാൻ തണൽ. നമുക്ക് പതുക്കെ ശ്വസിക്കാം, ഒരു സമയം ഒരു പടി മാത്രം."
+                              : "Namaskaram. Take one slow breath, you are safe and we will go one calm step at a time.",
+                            lang,
+                            narratorVoice
+                          )
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#005F55] dark:bg-[#7CD6C8] text-white dark:text-[#00332D] text-xs font-medium"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        <span>Test</span>
+                      </button>
+                    </div>
+                  </div>
+
                   <label className="p-4 flex items-center justify-between gap-4 cursor-pointer">
                     <div>
                       <span className="block text-sm font-medium">

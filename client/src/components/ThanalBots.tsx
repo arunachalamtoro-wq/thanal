@@ -117,6 +117,7 @@ interface ChatMessage {
   time: string;
   provider?: string;
   voiceProvider?: string;
+  emotionLabel?: string;
   audioBase64?: string | null;
   audioMimeType?: string | null;
 }
@@ -160,6 +161,7 @@ export function ThanalBots({
     botId: BotId;
     userText: string;
     replyText: string;
+    emotionLabel?: string;
     audioBase64?: string | null;
     audioMimeType?: string | null;
   } | null>(null);
@@ -263,6 +265,7 @@ export function ThanalBots({
           botId: chosenBot,
           userText: variables.message,
           replyText: data.replyText,
+          emotionLabel: data.emotionLabel,
           audioBase64: data.audioBase64,
           audioMimeType: data.audioMimeType,
         });
@@ -278,6 +281,7 @@ export function ThanalBots({
         time: nowTime(),
         provider: data.provider,
         voiceProvider: data.voiceProvider,
+        emotionLabel: data.emotionLabel,
         audioBase64: data.audioBase64,
         audioMimeType: data.audioMimeType,
       };
@@ -822,6 +826,11 @@ export function ThanalBots({
                         <span className="text-xs text-[#525B58] dark:text-[#9BA5A1]">
                           {bot.nameMl} · {lang === "ml" ? bot.roleMl : bot.roleEn}
                         </span>
+                        {msg.emotionLabel && (
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-[#E3F2EF] dark:bg-[#0B4D45] text-[#003D36] dark:text-[#BCECE4]">
+                            {msg.emotionLabel}
+                          </span>
+                        )}
                         <span className="text-[11px] font-mono text-[#525B58] dark:text-[#9BA5A1]">
                           {msg.time}
                         </span>

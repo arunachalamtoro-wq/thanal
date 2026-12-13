@@ -5,6 +5,7 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
+import { synthesizeCalmNarrator } from "../calmVoice";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 
@@ -17,6 +18,21 @@ async function startServer() {
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
+  });
+  app.post("/api/voice/calm-tts", async (req, res) => {
+    try {
+      const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+      const lang = req.body?.lang === "en" ? "en" : "ml";
+      const voice = req.body?.voice === "man" ? "man" : "woman";
+      if (!text) {
+        return res.status(400).json({ error: "Missing text" });
+      }
+      const result = await synthesizeCalmNarrator({ text, lang, voice });
+      return res.json(result);
+    } catch (err) {
+      console.warn("[/api/voice/calm-tts] error:", err);
+      return res.status(500).json({ error: "TTS failed" });
+    }
   });
   registerOAuthRoutes(app);
   // tRPC API

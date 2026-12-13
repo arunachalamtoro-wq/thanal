@@ -14,6 +14,11 @@ import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
 import { transcribeAudio } from "./_core/voiceTranscription";
 import { storageGetSignedUrl, storagePutPrivate, storagePutPublic } from "./storage";
+import {
+  detectBotEmotion,
+  getElevenLabsApiKey,
+  synthesizeCalmNarrator,
+} from "./calmVoice";
 
 const routineStepSchema = z.object({
   id: z.string(),
@@ -465,6 +470,23 @@ export const appRouter = router({
         }
         return { text: res.text, language: res.language, provider: "Manus Whisper" };
       }),
+
+    speakCalm: publicProcedure
+      .input(
+        z.object({
+          text: z.string().min(1).max(420),
+          lang: z.enum(["ml", "en"]).default("ml"),
+          voice: z.enum(["woman", "man"]).default("woman"),
+        })
+      )
+      .mutation(async ({ input, ctx }) => {
+        const clientIp =
+          ctx.req?.ip ||
+          ctx.req?.headers?.["x-forwarded-for"]?.toString() ||
+          "local";
+        assertRateLimit(clientIp, "voiceCalmTTS", 45);
+        return synthesizeCalmNarrator(input);
+      }),
   }),
 
   bots: router({
@@ -531,8 +553,8 @@ export const appRouter = router({
         const profile = BOT_PROFILES[resolvedBotId];
         const langInstruction =
           input.lang === "ml"
-            ? "Reply primarily in simple, warm natural Malayalam (മലയാളം), max 2 short sentences."
-            : "Reply in simple, warm plain English (you may greet with Namaskaram), max 2 short sentences.";
+            ? "Reply primarily in simple, warm, emotionally expressive natural Malayalam (മലയാളം) using gentle pauses and heartfelt tone that matches the user's feelings, max 2 short sentences."
+            : "Reply in simple, warm, emotionally expressive plain English (you may greet with Namaskaram) using natural pauses and heartfelt tone that matches the user's feelings, max 2 short sentences.";
 
         let replyText = "";
         let provider = "offline-fallback";
@@ -605,24 +627,12 @@ export const appRouter = router({
 
         // 4. Live Gemini 3.8 Flash Lite TTS with each bot's custom voice
         // 4. Direct ElevenLabs REST TTS (dynamic speech for every reply using user's ElevenLabs API key)
+        const emotion = detectBotEmotion(input.message, replyText, resolvedBotId);
         let audioBase64: string | null = null;
         let audioMimeType: string | null = null;
         let voiceProvider: "ElevenLabs Live" | "Sarvam Bulbul TTS" | "Device Voice" =
           "Device Voice";
-        let elevenKey = process.env.ELEVENLABS_API_KEY;
-        if (!elevenKey) {
-          try {
-            const fs = await import("fs");
-            const envText = fs.readFileSync(process.cwd() + "/.env", "utf8");
-            const m = envText.match(/^ELEVENLABS_API_KEY=(.+)$/m);
-            if (m?.[1]) {
-              elevenKey = m[1].trim();
-              process.env.ELEVENLABS_API_KEY = elevenKey;
-            }
-          } catch {
-            // ignore if .env missing
-          }
-        }
+        const elevenKey = getElevenLabsApiKey();
         if (input.speak && elevenKey) {
           try {
             const ttsRes = await fetch(
@@ -638,10 +648,11 @@ export const appRouter = router({
                   text: replyText,
                   model_id: "eleven_multilingual_v2",
                   voice_settings: {
-                    stability: 0.55,
-                    similarity_boost: 0.85,
-                    style: 0.15,
-                    use_speaker_boost: true,
+                    stability: emotion.stability,
+                    similarity_boost: emotion.similarity_boost,
+                    style: emotion.style,
+                    speed: emotion.speed,
+                    use_speaker_boost: emotion.use_speaker_boost,
                   },
                 }),
               }
@@ -696,6 +707,8 @@ export const appRouter = router({
           provider,
           voiceName: profile.voice,
           voiceProvider,
+          emotionTone: emotion.tone,
+          emotionLabel: emotion.label,
           audioBase64,
           audioMimeType,
         };
